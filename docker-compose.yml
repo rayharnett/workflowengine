@@ -1,0 +1,92 @@
+version: '3.8'
+
+services:
+  # MongoDB for storing workflow definitions
+  mongodb:
+    image: mongo:7.0
+    container_name: workflow-engine-mongodb
+    restart: unless-stopped
+    ports:
+      - "27017:27017"
+    environment:
+      MONGO_INITDB_ROOT_USERNAME: admin
+      MONGO_INITDB_ROOT_PASSWORD: password
+      MONGO_INITDB_DATABASE: hrassist
+    volumes:
+      - mongodb_data:/data/db
+      - ./init-mongo.js:/docker-entrypoint-initdb.d/init-mongo.js:ro
+    networks:
+      - workflow-network
+    healthcheck:
+      test: echo 'db.runCommand("ping").ok' | mongosh localhost:27017/test --quiet
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  # MongoDB Express for database management UI (optional)
+  mongo-express:
+    image: mongo-express:latest
+    container_name: workflow-engine-mongo-express
+    restart: unless-stopped
+    ports:
+      - "8081:8081"
+    environment:
+      ME_CONFIG_MONGODB_ADMINUSERNAME: admin
+      ME_CONFIG_MONGODB_ADMINPASSWORD: password
+      ME_CONFIG_MONGODB_URL: mongodb://admin:password@mongodb:27017/
+      ME_CONFIG_BASICAUTH_USERNAME: admin
+      ME_CONFIG_BASICAUTH_PASSWORD: admin
+    depends_on:
+      - mongodb
+    networks:
+      - workflow-network
+
+  # Workflow Engine Application
+  workflow-engine:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    container_name: workflow-engine-app
+    restart: unless-stopped
+    environment:
+      # MongoDB Configuration
+      MONGO_URI: mongodb://admin:password@mongodb:27017/hrassist?authSource=admin
+      MONGO_DATABASE: hrassist
+      MONGO_COLLECTION: workflows
+      
+      # LLM Configuration (using host LM Studio)
+      LLM_PROVIDER: openai-compatible
+      LLM_BASE_URL: http://host.docker.internal:1234/v1
+      LLM_MODEL: mistralai/ministral-3-3b
+      LLM_API_KEY: ""
+      LLM_TEMPERATURE: 0.7
+      LLM_MAX_TOKENS: 1000
+      
+      # Email Configuration (replace with your credentials)
+      EMAIL_PASSWORD: ${EMAIL_PASSWORD}
+      SMTP_PASSWORD: ${SMTP_PASSWORD}
+      
+      # Workday Configuration (replace with your credentials)
+      WORKDAY_USERNAME: ${WORKDAY_USERNAME}
+      WORKDAY_PASSWORD: ${WORKDAY_PASSWORD}
+      
+      # Engine Configuration
+      LOG_LEVEL: INFO
+      MAX_CONCURRENT_WORKFLOWS: 10
+    depends_on:
+      mongodb:
+        condition: service_healthy
+    networks:
+      - workflow-network
+    volumes:
+      - ./logs:/app/logs
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+
+volumes:
+  mongodb_data:
+    driver: local
+
+networks:
+  workflow-network:
+    driver: bridge

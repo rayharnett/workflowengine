@@ -1,0 +1,106 @@
+{
+  "name": "Simple Email Response",
+  "description": "Poll email, transform data, generate LLM response, and send reply",
+  "teamId": { "$oid": "000000000000000000000000" },
+  "status": "active",
+  "version": 1,
+  "configuration": {
+    "streaming_enabled": false,
+    "content_filtering_enabled": true,
+    "memory_enabled": false,
+    "authentication_required": false
+  },
+  "nodes": [
+    {
+      "id": "email-poll-1",
+      "type": "default",
+      "position": { "x": 100, "y": 100 },
+      "data": {
+        "label": "Poll Email Inbox",
+        "componentType": "integration-email-poll",
+        "properties": {
+          "mailboxType": "imap",
+          "host": "imap.gmail.com",
+          "port": 993,
+          "username": "support@company.com",
+          "password": "${EMAIL_PASSWORD}",
+          "folder": "INBOX",
+          "pollInterval": 60,
+          "markAsRead": true,
+          "llmFilter": "Check if this email is a customer support request. Return true if it's asking for help or information.",
+          "maxEmails": 5
+        }
+      }
+    },
+    {
+      "id": "transform-1",
+      "type": "default",
+      "position": { "x": 400, "y": 100 },
+      "data": {
+        "label": "Extract Key Info",
+        "componentType": "data-transform",
+        "properties": {
+          "transformType": "javascript",
+          "expression": "const email = input.selectedEmail;\nreturn {\n  from: email.from,\n  subject: email.subject,\n  body: email.body,\n  timestamp: new Date().toISOString()\n};"
+        }
+      }
+    },
+    {
+      "id": "llm-1",
+      "type": "default",
+      "position": { "x": 700, "y": 100 },
+      "data": {
+        "label": "Generate Response",
+        "componentType": "llm-prompt",
+        "properties": {
+          "promptTemplate": "Generate a professional email response to the following customer inquiry:\n\nFrom: {{from}}\nSubject: {{subject}}\nMessage: {{body}}\n\nProvide a helpful, courteous response.",
+          "model": "mistralai/ministral-3-3b",
+          "temperature": 0.7,
+          "maxTokens": 500
+        }
+      }
+    },
+    {
+      "id": "email-send-1",
+      "type": "default",
+      "position": { "x": 1000, "y": 100 },
+      "data": {
+        "label": "Send Reply",
+        "componentType": "integration-email-send",
+        "properties": {
+          "smtpHost": "smtp.gmail.com",
+          "smtpPort": 587,
+          "username": "support@company.com",
+          "password": "${SMTP_PASSWORD}",
+          "to": "{{from}}",
+          "subject": "Re: {{subject}}",
+          "body": "{{llmResponse}}",
+          "replyTo": "support@company.com"
+        }
+      }
+    }
+  ],
+  "edges": [
+    {
+      "id": "e1",
+      "source": "email-poll-1",
+      "sourceHandle": "selectedEmail",
+      "target": "transform-1",
+      "targetHandle": "input"
+    },
+    {
+      "id": "e2",
+      "source": "transform-1",
+      "sourceHandle": "output",
+      "target": "llm-1",
+      "targetHandle": "input"
+    },
+    {
+      "id": "e3",
+      "source": "llm-1",
+      "sourceHandle": "output",
+      "target": "email-send-1",
+      "targetHandle": "input"
+    }
+  ]
+}

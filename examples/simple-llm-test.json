@@ -1,0 +1,51 @@
+{
+  "name": "Simple LLM Test",
+  "description": "Minimal workflow to test LLM integration end-to-end",
+  "teamId": { "$oid": "000000000000000000000000" },
+  "status": "active",
+  "version": 1,
+  "configuration": {
+    "streaming_enabled": false,
+    "content_filtering_enabled": false,
+    "memory_enabled": true,
+    "authentication_required": false
+  },
+  "nodes": [
+    {
+      "id": "simulation-trigger-1",
+      "type": "default",
+      "position": { "x": 50, "y": 100 },
+      "data": {
+        "label": "Simulation Trigger",
+        "componentType": "trigger-simulation",
+        "properties": {
+          "description": "Fires immediately for testing"
+        }
+      }
+    },
+    {
+      "id": "llm-test-1",
+      "type": "default",
+      "position": { "x": 300, "y": 100 },
+      "data": {
+        "label": "Test LLM Call",
+        "componentType": "llm-prompt",
+        "properties": {
+          "promptTemplate": "Say 'Hello! The workflow engine is working correctly.' and nothing else.",
+          "model": "mistralai/ministral-3-3b",
+          "temperature": 0.7,
+          "maxTokens": 100
+        }
+      }
+    }
+  ],
+  "edges": [
+    {
+      "id": "e1",
+      "source": "simulation-trigger-1",
+      "sourceHandle": "output",
+      "target": "llm-test-1",
+      "targetHandle": "input"
+    }
+  ]
+}

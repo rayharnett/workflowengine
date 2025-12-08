@@ -1,0 +1,110 @@
+{
+  "name": "Data Processing Pipeline",
+  "description": "Transform and process data through multiple stages",
+  "teamId": { "$oid": "000000000000000000000000" },
+  "status": "active",
+  "version": 1,
+  "nodes": [
+    {
+      "id": "data-store-1",
+      "type": "default",
+      "position": { "x": 100, "y": 100 },
+      "data": {
+        "label": "Load Data",
+        "componentType": "data-store",
+        "properties": {
+          "operation": "read",
+          "storageType": "mongodb",
+          "collection": "raw_data",
+          "query": { "status": "pending" }
+        }
+      }
+    },
+    {
+      "id": "transform-1",
+      "type": "default",
+      "position": { "x": 400, "y": 100 },
+      "data": {
+        "label": "Clean Data",
+        "componentType": "data-transform",
+        "properties": {
+          "transformType": "javascript",
+          "expression": "// Clean and normalize data\nconst data = input.data;\nreturn data.map(item => ({\n  id: item._id,\n  name: item.name.trim(),\n  email: item.email.toLowerCase(),\n  createdAt: new Date(item.createdAt).toISOString()\n}));"
+        }
+      }
+    },
+    {
+      "id": "transform-2",
+      "type": "default",
+      "position": { "x": 700, "y": 100 },
+      "data": {
+        "label": "Enrich with LLM",
+        "componentType": "data-transform",
+        "properties": {
+          "transformType": "template",
+          "expression": "Processing {{length}} records at {{timestamp}}"
+        }
+      }
+    },
+    {
+      "id": "llm-1",
+      "type": "default",
+      "position": { "x": 1000, "y": 100 },
+      "data": {
+        "label": "Generate Summary",
+        "componentType": "llm-prompt",
+        "properties": {
+          "promptTemplate": "Analyze this dataset and provide insights:\n\n{{data}}\n\nProvide a brief summary of patterns and key findings.",
+          "model": "mistralai/ministral-3-3b",
+          "temperature": 0.3,
+          "maxTokens": 500
+        }
+      }
+    },
+    {
+      "id": "data-store-2",
+      "type": "default",
+      "position": { "x": 1300, "y": 100 },
+      "data": {
+        "label": "Save Results",
+        "componentType": "data-store",
+        "properties": {
+          "operation": "write",
+          "storageType": "mongodb",
+          "collection": "processed_data",
+          "data": "{{output}}"
+        }
+      }
+    }
+  ],
+  "edges": [
+    {
+      "id": "e1",
+      "source": "data-store-1",
+      "sourceHandle": "output",
+      "target": "transform-1",
+      "targetHandle": "input"
+    },
+    {
+      "id": "e2",
+      "source": "transform-1",
+      "sourceHandle": "output",
+      "target": "transform-2",
+      "targetHandle": "input"
+    },
+    {
+      "id": "e3",
+      "source": "transform-2",
+      "sourceHandle": "output",
+      "target": "llm-1",
+      "targetHandle": "input"
+    },
+    {
+      "id": "e4",
+      "source": "llm-1",
+      "sourceHandle": "output",
+      "target": "data-store-2",
+      "targetHandle": "input"
+    }
+  ]
+}

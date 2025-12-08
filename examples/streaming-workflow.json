@@ -1,0 +1,96 @@
+{
+  "name": "Streaming LLM Response",
+  "description": "Demonstrates real-time streaming of LLM responses for long-form content generation",
+  "teamId": { "$oid": "000000000000000000000000" },
+  "status": "active",
+  "version": 1,
+  "configuration": {
+    "streaming_enabled": true,
+    "content_filtering_enabled": true,
+    "memory_enabled": false,
+    "authentication_required": false
+  },
+  "nodes": [
+    {
+      "id": "data-store-1",
+      "type": "default",
+      "position": { "x": 100, "y": 100 },
+      "data": {
+        "label": "Load User Request",
+        "componentType": "data-store",
+        "properties": {
+          "operation": "read",
+          "storageType": "mongodb",
+          "collection": "user_requests",
+          "query": { "status": "pending", "type": "content_generation" }
+        }
+      }
+    },
+    {
+      "id": "transform-1",
+      "type": "default",
+      "position": { "x": 400, "y": 100 },
+      "data": {
+        "label": "Prepare Context",
+        "componentType": "data-transform",
+        "properties": {
+          "transformType": "javascript",
+          "expression": "const request = input.data[0];\nreturn {\n  topic: request.topic,\n  style: request.style || 'professional',\n  length: request.length || 'medium',\n  audience: request.audience || 'general',\n  userId: request.userId\n};"
+        }
+      }
+    },
+    {
+      "id": "llm-1",
+      "type": "default",
+      "position": { "x": 700, "y": 100 },
+      "data": {
+        "label": "Generate Content (Streaming)",
+        "componentType": "llm-prompt",
+        "properties": {
+          "promptTemplate": "Write a {{length}} {{style}} article about {{topic}} for a {{audience}} audience.\n\nProvide well-structured content with clear sections and engaging writing.",
+          "model": "mistralai/ministral-3-3b",
+          "temperature": 0.7,
+          "maxTokens": 2000
+        }
+      }
+    },
+    {
+      "id": "data-store-2",
+      "type": "default",
+      "position": { "x": 1000, "y": 100 },
+      "data": {
+        "label": "Save Generated Content",
+        "componentType": "data-store",
+        "properties": {
+          "operation": "write",
+          "storageType": "mongodb",
+          "collection": "generated_content",
+          "data": "{{output}}"
+        }
+      }
+    }
+  ],
+  "edges": [
+    {
+      "id": "e1",
+      "source": "data-store-1",
+      "sourceHandle": "output",
+      "target": "transform-1",
+      "targetHandle": "input"
+    },
+    {
+      "id": "e2",
+      "source": "transform-1",
+      "sourceHandle": "output",
+      "target": "llm-1",
+      "targetHandle": "input"
+    },
+    {
+      "id": "e3",
+      "source": "llm-1",
+      "sourceHandle": "output",
+      "target": "data-store-2",
+      "targetHandle": "input"
+    }
+  ]
+}

@@ -1,0 +1,1545 @@
+{
+  "name": "Reference Letter Automation",
+  "description": "Automatically generate and send reference letters in response to employee email requests",
+  "teamId": { "$oid": "000000000000000000000000" },
+  "status": "active",
+  "version": 1,
+  "nodes": [
+    {
+      "id": "email-poll-1",
+      "type": "default",
+      "position": {
+        "x": 100,
+        "y": 100
+      },
+      "data": {
+        "label": "Poll Email Inbox",
+        "componentType": "integration-email-poll",
+        "componentDefinition": {
+          "id": "integration-email-poll",
+          "name": "Email Poll",
+          "category": "integration",
+          "description": "Poll an email mailbox and retrieve new messages based on criteria",
+          "icon": "Mail",
+          "color": "#3B82F6",
+          "inputs": [
+            {
+              "id": "trigger",
+              "label": "Trigger",
+              "type": "any",
+              "required": false
+            }
+          ],
+          "outputs": [
+            {
+              "id": "emails",
+              "label": "Emails",
+              "type": "array",
+              "required": true
+            },
+            {
+              "id": "selectedEmail",
+              "label": "Selected Email",
+              "type": "object",
+              "required": false
+            }
+          ],
+          "properties": [
+            {
+              "id": "mailboxType",
+              "label": "Mailbox Type",
+              "type": "select",
+              "defaultValue": "imap",
+              "required": true,
+              "validation": {
+                "options": [
+                  {
+                    "value": "imap",
+                    "label": "IMAP"
+                  },
+                  {
+                    "value": "exchange",
+                    "label": "Microsoft Exchange"
+                  },
+                  {
+                    "value": "gmail",
+                    "label": "Gmail API"
+                  }
+                ]
+              }
+            },
+            {
+              "id": "host",
+              "label": "Mail Server Host",
+              "type": "text",
+              "required": true,
+              "defaultValue": "imap.gmail.com"
+            },
+            {
+              "id": "port",
+              "label": "Port",
+              "type": "number",
+              "defaultValue": 993,
+              "validation": {
+                "min": 1,
+                "max": 65535
+              }
+            },
+            {
+              "id": "username",
+              "label": "Username/Email",
+              "type": "text",
+              "required": true
+            },
+            {
+              "id": "password",
+              "label": "Password/App Password",
+              "type": "text",
+              "required": true
+            },
+            {
+              "id": "folder",
+              "label": "Folder",
+              "type": "text",
+              "defaultValue": "INBOX"
+            },
+            {
+              "id": "pollInterval",
+              "label": "Poll Interval (seconds)",
+              "type": "number",
+              "defaultValue": 60,
+              "validation": {
+                "min": 10,
+                "max": 3600
+              }
+            },
+            {
+              "id": "markAsRead",
+              "label": "Mark as Read",
+              "type": "boolean",
+              "defaultValue": false
+            },
+            {
+              "id": "llmFilter",
+              "label": "LLM Filter Instruction",
+              "type": "textarea",
+              "required": true,
+              "defaultValue": "Check if this email is from an employee requesting a reference letter. Return true if it matches this criteria, false otherwise."
+            },
+            {
+              "id": "maxEmails",
+              "label": "Max Emails to Process",
+              "type": "number",
+              "defaultValue": 10,
+              "validation": {
+                "min": 1,
+                "max": 100
+              }
+            }
+          ],
+          "validation": {
+            "requiredInputs": [],
+            "requiredOutputs": [
+              "emails"
+            ]
+          }
+        },
+        "properties": {
+          "mailboxType": "imap",
+          "host": "imap.gmail.com",
+          "port": 993,
+          "username": "hr@company.com",
+          "password": "${EMAIL_PASSWORD}",
+          "folder": "INBOX",
+          "pollInterval": 300,
+          "markAsRead": true,
+          "llmFilter": "Check if this email is from an employee requesting a reference letter. Look for keywords like 'reference letter', 'reference', 'recommendation letter', or 'employment verification'. Return true if it matches this criteria, false otherwise.",
+          "maxEmails": 10
+        }
+      }
+    },
+    {
+      "id": "condition-1",
+      "type": "default",
+      "position": {
+        "x": 400,
+        "y": 100
+      },
+      "data": {
+        "label": "Check if Email Found",
+        "componentType": "control-condition",
+        "componentDefinition": {
+          "id": "control-condition",
+          "name": "Condition",
+          "category": "control",
+          "description": "Branch workflow execution based on a condition",
+          "icon": "GitBranch",
+          "color": "#F59E0B",
+          "inputs": [
+            {
+              "id": "input",
+              "label": "Input",
+              "type": "any",
+              "required": true
+            }
+          ],
+          "outputs": [
+            {
+              "id": "true",
+              "label": "True Branch",
+              "type": "any",
+              "required": false
+            },
+            {
+              "id": "false",
+              "label": "False Branch",
+              "type": "any",
+              "required": false
+            }
+          ],
+          "properties": [
+            {
+              "id": "condition",
+              "label": "Condition",
+              "type": "textarea",
+              "required": true
+            },
+            {
+              "id": "operator",
+              "label": "Operator",
+              "type": "select",
+              "defaultValue": "equals",
+              "validation": {
+                "options": [
+                  {
+                    "value": "equals",
+                    "label": "Equals"
+                  },
+                  {
+                    "value": "notEquals",
+                    "label": "Not Equals"
+                  },
+                  {
+                    "value": "greaterThan",
+                    "label": "Greater Than"
+                  },
+                  {
+                    "value": "lessThan",
+                    "label": "Less Than"
+                  },
+                  {
+                    "value": "contains",
+                    "label": "Contains"
+                  },
+                  {
+                    "value": "custom",
+                    "label": "Custom Expression"
+                  }
+                ]
+              }
+            },
+            {
+              "id": "compareValue",
+              "label": "Compare Value",
+              "type": "text"
+            }
+          ],
+          "validation": {
+            "requiredInputs": [
+              "input"
+            ]
+          }
+        },
+        "properties": {
+          "condition": "selectedEmail !== null && selectedEmail !== undefined",
+          "operator": "custom",
+          "compareValue": ""
+        }
+      }
+    },
+    {
+      "id": "transform-1",
+      "type": "default",
+      "position": {
+        "x": 700,
+        "y": 100
+      },
+      "data": {
+        "label": "Extract Employee ID",
+        "componentType": "data-transform",
+        "componentDefinition": {
+          "id": "data-transform",
+          "name": "Transform Data",
+          "category": "data",
+          "description": "Transform data using JavaScript expressions or templates",
+          "icon": "Shuffle",
+          "color": "#10B981",
+          "inputs": [
+            {
+              "id": "input",
+              "label": "Input Data",
+              "type": "any",
+              "required": true
+            }
+          ],
+          "outputs": [
+            {
+              "id": "output",
+              "label": "Transformed Data",
+              "type": "any",
+              "required": true
+            }
+          ],
+          "properties": [
+            {
+              "id": "transformType",
+              "label": "Transform Type",
+              "type": "select",
+              "defaultValue": "javascript",
+              "validation": {
+                "options": [
+                  {
+                    "value": "javascript",
+                    "label": "JavaScript Expression"
+                  },
+                  {
+                    "value": "template",
+                    "label": "Template String"
+                  },
+                  {
+                    "value": "jsonPath",
+                    "label": "JSON Path"
+                  }
+                ]
+              }
+            },
+            {
+              "id": "expression",
+              "label": "Expression",
+              "type": "textarea",
+              "required": true
+            }
+          ],
+          "validation": {
+            "requiredInputs": [
+              "input"
+            ],
+            "requiredOutputs": [
+              "output"
+            ]
+          }
+        },
+        "properties": {
+          "transformType": "javascript",
+          "expression": "// Extract employee ID from email body or sender\nconst emailBody = input.selectedEmail.body;\nconst sender = input.selectedEmail.from;\n\n// Try to find employee ID in email body (format: EMP-12345)\nconst idMatch = emailBody.match(/EMP-\\\\d{5}/);\nif (idMatch) {\n  return { employeeId: idMatch[0], email: sender };\n}\n\n// Otherwise, use sender email to lookup\nreturn { employeeId: null, email: sender };"
+        }
+      }
+    },
+    {
+      "id": "workday-1",
+      "type": "default",
+      "position": {
+        "x": 1000,
+        "y": 100
+      },
+      "data": {
+        "label": "Get Employee Data from Workday",
+        "componentType": "integration-workday-fetch",
+        "componentDefinition": {
+          "id": "integration-workday-fetch",
+          "name": "Workday Employee Data",
+          "category": "integration",
+          "description": "Fetch employee data from Workday HCM system",
+          "icon": "Users",
+          "color": "#3B82F6",
+          "inputs": [
+            {
+              "id": "employeeId",
+              "label": "Employee ID",
+              "type": "string",
+              "required": true
+            },
+            {
+              "id": "emailAddress",
+              "label": "Email Address",
+              "type": "string",
+              "required": false
+            }
+          ],
+          "outputs": [
+            {
+              "id": "employeeData",
+              "label": "Employee Data",
+              "type": "object",
+              "required": true
+            },
+            {
+              "id": "filteredData",
+              "label": "Filtered Data",
+              "type": "object",
+              "required": false
+            }
+          ],
+          "properties": [
+            {
+              "id": "workdayTenant",
+              "label": "Workday Tenant",
+              "type": "text",
+              "required": true,
+              "defaultValue": "company"
+            },
+            {
+              "id": "apiEndpoint",
+              "label": "API Endpoint",
+              "type": "text",
+              "required": true,
+              "defaultValue": "https://wd2-impl-services1.workday.com/ccx/service"
+            },
+            {
+              "id": "username",
+              "label": "Integration Username",
+              "type": "text",
+              "required": true
+            },
+            {
+              "id": "password",
+              "label": "Integration Password",
+              "type": "text",
+              "required": true
+            },
+            {
+              "id": "dataFields",
+              "label": "Data Fields to Retrieve",
+              "type": "multiselect",
+              "validation": {
+                "options": [
+                  {
+                    "value": "personalInfo",
+                    "label": "Personal Information"
+                  },
+                  {
+                    "value": "jobInfo",
+                    "label": "Job Information"
+                  },
+                  {
+                    "value": "compensation",
+                    "label": "Compensation"
+                  },
+                  {
+                    "value": "performance",
+                    "label": "Performance Reviews"
+                  },
+                  {
+                    "value": "skills",
+                    "label": "Skills & Competencies"
+                  },
+                  {
+                    "value": "education",
+                    "label": "Education"
+                  },
+                  {
+                    "value": "certifications",
+                    "label": "Certifications"
+                  },
+                  {
+                    "value": "workHistory",
+                    "label": "Work History"
+                  }
+                ]
+              }
+            },
+            {
+              "id": "llmFilterInstruction",
+              "label": "LLM Filter Instruction",
+              "type": "textarea",
+              "required": false,
+              "defaultValue": "Extract only the data relevant for a reference letter: employee name, job title, department, employment dates, key skills, and notable achievements. Exclude sensitive information like salary, SSN, and personal contact details."
+            },
+            {
+              "id": "applyLLMFilter",
+              "label": "Apply LLM Filter",
+              "type": "boolean",
+              "defaultValue": true
+            }
+          ],
+          "validation": {
+            "requiredInputs": [
+              "employeeId"
+            ],
+            "requiredOutputs": [
+              "employeeData"
+            ]
+          }
+        },
+        "properties": {
+          "workdayTenant": "company",
+          "apiEndpoint": "https://wd2-impl-services1.workday.com/ccx/service",
+          "username": "${WORKDAY_USERNAME}",
+          "password": "${WORKDAY_PASSWORD}",
+          "dataFields": [
+            "personalInfo",
+            "jobInfo",
+            "skills",
+            "education",
+            "certifications",
+            "workHistory"
+          ],
+          "llmFilterInstruction": "Extract only the data relevant for a reference letter: employee name, job title, department, employment dates, key skills, notable achievements, and education. Exclude sensitive information like salary, SSN, personal contact details, and performance review scores.",
+          "applyLLMFilter": true
+        }
+      }
+    },
+    {
+      "id": "transform-2",
+      "type": "default",
+      "position": {
+        "x": 1300,
+        "y": 100
+      },
+      "data": {
+        "label": "Detect Country",
+        "componentType": "data-transform",
+        "componentDefinition": {
+          "id": "data-transform",
+          "name": "Transform Data",
+          "category": "data",
+          "description": "Transform data using JavaScript expressions or templates",
+          "icon": "Shuffle",
+          "color": "#10B981",
+          "inputs": [
+            {
+              "id": "input",
+              "label": "Input Data",
+              "type": "any",
+              "required": true
+            }
+          ],
+          "outputs": [
+            {
+              "id": "output",
+              "label": "Transformed Data",
+              "type": "any",
+              "required": true
+            }
+          ],
+          "properties": [
+            {
+              "id": "transformType",
+              "label": "Transform Type",
+              "type": "select",
+              "defaultValue": "javascript",
+              "validation": {
+                "options": [
+                  {
+                    "value": "javascript",
+                    "label": "JavaScript Expression"
+                  },
+                  {
+                    "value": "template",
+                    "label": "Template String"
+                  },
+                  {
+                    "value": "jsonPath",
+                    "label": "JSON Path"
+                  }
+                ]
+              }
+            },
+            {
+              "id": "expression",
+              "label": "Expression",
+              "type": "textarea",
+              "required": true
+            }
+          ],
+          "validation": {
+            "requiredInputs": [
+              "input"
+            ],
+            "requiredOutputs": [
+              "output"
+            ]
+          }
+        },
+        "properties": {
+          "transformType": "javascript",
+          "expression": "// Detect country from employee data or email\nconst employeeData = input.filteredData;\nconst country = employeeData.workLocation?.country || employeeData.address?.country || 'US';\nreturn { ...input, country: country };"
+        }
+      }
+    },
+    {
+      "id": "template-1",
+      "type": "default",
+      "position": {
+        "x": 1600,
+        "y": 100
+      },
+      "data": {
+        "label": "Fill Reference Letter Template",
+        "componentType": "document-template-fill",
+        "componentDefinition": {
+          "id": "document-template-fill",
+          "name": "Fill Document Template",
+          "category": "document",
+          "description": "Fill a document template with data using LLM-assisted content generation",
+          "icon": "FileText",
+          "color": "#EC4899",
+          "inputs": [
+            {
+              "id": "templateContent",
+              "label": "Template Content",
+              "type": "string",
+              "required": true
+            },
+            {
+              "id": "data",
+              "label": "Data",
+              "type": "object",
+              "required": true
+            },
+            {
+              "id": "country",
+              "label": "Country",
+              "type": "string",
+              "required": false
+            }
+          ],
+          "outputs": [
+            {
+              "id": "filledDocument",
+              "label": "Filled Document",
+              "type": "string",
+              "required": true
+            },
+            {
+              "id": "metadata",
+              "label": "Metadata",
+              "type": "object",
+              "required": false
+            }
+          ],
+          "properties": [
+            {
+              "id": "templateType",
+              "label": "Template Type",
+              "type": "select",
+              "defaultValue": "markdown",
+              "required": true,
+              "validation": {
+                "options": [
+                  {
+                    "value": "markdown",
+                    "label": "Markdown"
+                  },
+                  {
+                    "value": "html",
+                    "label": "HTML"
+                  },
+                  {
+                    "value": "docx",
+                    "label": "Word Document"
+                  },
+                  {
+                    "value": "plaintext",
+                    "label": "Plain Text"
+                  }
+                ]
+              }
+            },
+            {
+              "id": "templateSource",
+              "label": "Template Source",
+              "type": "select",
+              "defaultValue": "inline",
+              "required": true,
+              "validation": {
+                "options": [
+                  {
+                    "value": "inline",
+                    "label": "Inline Template"
+                  },
+                  {
+                    "value": "file",
+                    "label": "File Path"
+                  },
+                  {
+                    "value": "url",
+                    "label": "URL"
+                  }
+                ]
+              }
+            },
+            {
+              "id": "inlineTemplate",
+              "label": "Inline Template",
+              "type": "textarea",
+              "required": false,
+              "conditional": {
+                "field": "templateSource",
+                "value": "inline"
+              },
+              "defaultValue": "# Reference Letter\n\nTo Whom It May Concern,\n\nThis letter serves as a reference for {{employeeName}}, who worked as {{jobTitle}} in our {{department}} from {{startDate}} to {{endDate}}.\n\n{{employeeDescription}}\n\nSincerely,\n{{managerName}}\n{{managerTitle}}"
+            },
+            {
+              "id": "templatePath",
+              "label": "Template File Path",
+              "type": "text",
+              "required": false,
+              "conditional": {
+                "field": "templateSource",
+                "value": "file"
+              }
+            },
+            {
+              "id": "templateUrl",
+              "label": "Template URL",
+              "type": "text",
+              "required": false,
+              "conditional": {
+                "field": "templateSource",
+                "value": "url"
+              }
+            },
+            {
+              "id": "countryTemplates",
+              "label": "Country-Specific Templates",
+              "type": "json",
+              "required": false,
+              "defaultValue": {
+                "US": "/templates/reference-letter-us.md",
+                "UK": "/templates/reference-letter-uk.md",
+                "CA": "/templates/reference-letter-ca.md",
+                "AU": "/templates/reference-letter-au.md"
+              }
+            },
+            {
+              "id": "llmInstruction",
+              "label": "LLM Instruction",
+              "type": "textarea",
+              "required": true,
+              "defaultValue": "Fill in the template with the provided employee data. Generate professional, accurate content for any placeholder fields. Ensure the tone is formal and appropriate for a reference letter. Adapt the language and format to match the country's business conventions if a country is specified."
+            },
+            {
+              "id": "model",
+              "label": "LLM Model",
+              "type": "select",
+              "defaultValue": "gpt-4",
+              "validation": {
+                "options": [
+                  {
+                    "value": "gpt-4",
+                    "label": "GPT-4"
+                  },
+                  {
+                    "value": "gpt-4-turbo",
+                    "label": "GPT-4 Turbo"
+                  },
+                  {
+                    "value": "gpt-3.5-turbo",
+                    "label": "GPT-3.5 Turbo"
+                  },
+                  {
+                    "value": "claude-3-opus",
+                    "label": "Claude 3 Opus"
+                  },
+                  {
+                    "value": "claude-3-sonnet",
+                    "label": "Claude 3 Sonnet"
+                  }
+                ]
+              }
+            },
+            {
+              "id": "temperature",
+              "label": "Temperature",
+              "type": "number",
+              "defaultValue": 0.3,
+              "validation": {
+                "min": 0,
+                "max": 2
+              }
+            },
+            {
+              "id": "includeMetadata",
+              "label": "Include Metadata",
+              "type": "boolean",
+              "defaultValue": true
+            }
+          ],
+          "validation": {
+            "requiredInputs": [
+              "templateContent",
+              "data"
+            ],
+            "requiredOutputs": [
+              "filledDocument"
+            ]
+          }
+        },
+        "properties": {
+          "templateType": "markdown",
+          "templateSource": "inline",
+          "inlineTemplate": "# Reference Letter\\n\\n**Date:** {{currentDate}}\\n\\n**To Whom It May Concern,**\\n\\nThis letter serves as a professional reference for **{{employeeName}}**, who has been employed with our organization as **{{jobTitle}}** in the **{{department}}** department from **{{startDate}}** to **{{endDate}}**.\\n\\nDuring their tenure with us, {{employeeName}} has demonstrated exceptional skills and dedication.\\n\\nWe have found {{employeeName}} to be a valuable member of our team.\\n\\n**Sincerely,**\\n\\n{{managerName}}\\n{{managerTitle}}\\n{{companyName}}",
+          "countryTemplates": {
+            "US": "/templates/reference-letter-us.md",
+            "UK": "/templates/reference-letter-uk.md",
+            "CA": "/templates/reference-letter-ca.md",
+            "AU": "/templates/reference-letter-au.md"
+          },
+          "llmInstruction": "Fill in the reference letter template with the provided employee data. Generate professional, accurate content for any placeholder fields. Ensure the tone is formal and appropriate for a reference letter. Adapt the language, format, and conventions to match the specified country's business culture.",
+          "model": "gpt-4",
+          "temperature": 0.3,
+          "includeMetadata": true
+        }
+      }
+    },
+    {
+      "id": "pdf-1",
+      "type": "default",
+      "position": {
+        "x": 1900,
+        "y": 100
+      },
+      "data": {
+        "label": "Convert to PDF",
+        "componentType": "document-convert-pdf",
+        "componentDefinition": {
+          "id": "document-convert-pdf",
+          "name": "Convert to PDF",
+          "category": "document",
+          "description": "Convert documents to PDF format",
+          "icon": "FileDown",
+          "color": "#EC4899",
+          "inputs": [
+            {
+              "id": "content",
+              "label": "Content",
+              "type": "string",
+              "required": true
+            },
+            {
+              "id": "filename",
+              "label": "Filename",
+              "type": "string",
+              "required": false
+            }
+          ],
+          "outputs": [
+            {
+              "id": "pdfBuffer",
+              "label": "PDF Buffer",
+              "type": "object",
+              "required": true
+            },
+            {
+              "id": "pdfPath",
+              "label": "PDF Path",
+              "type": "string",
+              "required": false
+            },
+            {
+              "id": "metadata",
+              "label": "Metadata",
+              "type": "object",
+              "required": false
+            }
+          ],
+          "properties": [
+            {
+              "id": "inputFormat",
+              "label": "Input Format",
+              "type": "select",
+              "defaultValue": "markdown",
+              "required": true,
+              "validation": {
+                "options": [
+                  {
+                    "value": "markdown",
+                    "label": "Markdown"
+                  },
+                  {
+                    "value": "html",
+                    "label": "HTML"
+                  },
+                  {
+                    "value": "docx",
+                    "label": "Word Document"
+                  },
+                  {
+                    "value": "plaintext",
+                    "label": "Plain Text"
+                  }
+                ]
+              }
+            },
+            {
+              "id": "pageSize",
+              "label": "Page Size",
+              "type": "select",
+              "defaultValue": "A4",
+              "validation": {
+                "options": [
+                  {
+                    "value": "A4",
+                    "label": "A4"
+                  },
+                  {
+                    "value": "Letter",
+                    "label": "Letter (US)"
+                  },
+                  {
+                    "value": "Legal",
+                    "label": "Legal"
+                  },
+                  {
+                    "value": "A3",
+                    "label": "A3"
+                  }
+                ]
+              }
+            },
+            {
+              "id": "orientation",
+              "label": "Orientation",
+              "type": "select",
+              "defaultValue": "portrait",
+              "validation": {
+                "options": [
+                  {
+                    "value": "portrait",
+                    "label": "Portrait"
+                  },
+                  {
+                    "value": "landscape",
+                    "label": "Landscape"
+                  }
+                ]
+              }
+            },
+            {
+              "id": "margins",
+              "label": "Margins (mm)",
+              "type": "json",
+              "defaultValue": {
+                "top": 25,
+                "right": 25,
+                "bottom": 25,
+                "left": 25
+              }
+            },
+            {
+              "id": "headerTemplate",
+              "label": "Header Template (HTML)",
+              "type": "textarea",
+              "required": false
+            },
+            {
+              "id": "footerTemplate",
+              "label": "Footer Template (HTML)",
+              "type": "textarea",
+              "required": false,
+              "defaultValue": "<div style=\"font-size: 10px; text-align: center; width: 100%;\">Page <span class=\"pageNumber\"></span> of <span class=\"totalPages\"></span></div>"
+            },
+            {
+              "id": "displayHeaderFooter",
+              "label": "Display Header/Footer",
+              "type": "boolean",
+              "defaultValue": true
+            },
+            {
+              "id": "saveToFile",
+              "label": "Save to File",
+              "type": "boolean",
+              "defaultValue": false
+            },
+            {
+              "id": "outputDirectory",
+              "label": "Output Directory",
+              "type": "text",
+              "required": false,
+              "conditional": {
+                "field": "saveToFile",
+                "value": true
+              },
+              "defaultValue": "/tmp/pdfs"
+            },
+            {
+              "id": "pdfMetadata",
+              "label": "PDF Metadata",
+              "type": "json",
+              "required": false,
+              "defaultValue": {
+                "title": "Reference Letter",
+                "author": "HR Department",
+                "subject": "Employee Reference",
+                "creator": "Workflow Automation"
+              }
+            }
+          ],
+          "validation": {
+            "requiredInputs": [
+              "content"
+            ],
+            "requiredOutputs": [
+              "pdfBuffer"
+            ]
+          }
+        },
+        "properties": {
+          "inputFormat": "markdown",
+          "pageSize": "A4",
+          "orientation": "portrait",
+          "margins": {
+            "top": 25,
+            "right": 25,
+            "bottom": 25,
+            "left": 25
+          },
+          "headerTemplate": "",
+          "footerTemplate": "<div style=\"font-size: 9px; text-align: center; width: 100%; color: #666;\">Reference Letter - Page <span class=\"pageNumber\"></span> of <span class=\"totalPages\"></span></div>",
+          "displayHeaderFooter": true,
+          "saveToFile": true,
+          "outputDirectory": "/tmp/reference-letters",
+          "pdfMetadata": {
+            "title": "Reference Letter",
+            "author": "HR Department",
+            "subject": "Employee Reference",
+            "creator": "Workflow Automation System"
+          }
+        }
+      }
+    },
+    {
+      "id": "llm-1",
+      "type": "default",
+      "position": {
+        "x": 2200,
+        "y": 100
+      },
+      "data": {
+        "label": "Generate Email Response",
+        "componentType": "llm-prompt",
+        "componentDefinition": {
+          "id": "llm-prompt",
+          "name": "LLM Prompt",
+          "category": "llm",
+          "description": "Send a prompt to a language model and receive a response",
+          "icon": "MessageSquare",
+          "color": "#8B5CF6",
+          "inputs": [
+            {
+              "id": "input",
+              "label": "Input",
+              "type": "string",
+              "required": true
+            }
+          ],
+          "outputs": [
+            {
+              "id": "output",
+              "label": "Response",
+              "type": "string",
+              "required": true
+            }
+          ],
+          "properties": [
+            {
+              "id": "model",
+              "label": "Model",
+              "type": "select",
+              "defaultValue": "gpt-4",
+              "required": true,
+              "validation": {
+                "options": [
+                  {
+                    "value": "gpt-4",
+                    "label": "GPT-4"
+                  },
+                  {
+                    "value": "gpt-3.5-turbo",
+                    "label": "GPT-3.5 Turbo"
+                  },
+                  {
+                    "value": "claude-3",
+                    "label": "Claude 3"
+                  }
+                ]
+              }
+            },
+            {
+              "id": "prompt",
+              "label": "Prompt Template",
+              "type": "textarea",
+              "required": true
+            },
+            {
+              "id": "temperature",
+              "label": "Temperature",
+              "type": "number",
+              "defaultValue": 0.7,
+              "validation": {
+                "min": 0,
+                "max": 2
+              }
+            },
+            {
+              "id": "maxTokens",
+              "label": "Max Tokens",
+              "type": "number",
+              "defaultValue": 1000,
+              "validation": {
+                "min": 1,
+                "max": 4096
+              }
+            }
+          ],
+          "validation": {
+            "requiredInputs": [
+              "input"
+            ],
+            "requiredOutputs": [
+              "output"
+            ]
+          }
+        },
+        "properties": {
+          "model": "gpt-4",
+          "prompt": "Generate a professional email response to send with the reference letter attachment. The email should:\\n\\n1. Acknowledge receipt of the reference letter request\\n2. Confirm that the reference letter is attached\\n3. Provide contact information if they have questions\\n4. Wish them well in their future endeavors\\n\\nGenerate only the email body text, professional and warm in tone.",
+          "temperature": 0.7,
+          "maxTokens": 500
+        }
+      }
+    },
+    {
+      "id": "email-send-1",
+      "type": "default",
+      "position": {
+        "x": 2500,
+        "y": 100
+      },
+      "data": {
+        "label": "Send Reference Letter",
+        "componentType": "integration-email-send",
+        "componentDefinition": {
+          "id": "integration-email-send",
+          "name": "Send Email",
+          "category": "integration",
+          "description": "Send an email with optional attachments",
+          "icon": "Send",
+          "color": "#3B82F6",
+          "inputs": [
+            {
+              "id": "to",
+              "label": "To",
+              "type": "string",
+              "required": true
+            },
+            {
+              "id": "subject",
+              "label": "Subject",
+              "type": "string",
+              "required": true
+            },
+            {
+              "id": "body",
+              "label": "Body",
+              "type": "string",
+              "required": true
+            },
+            {
+              "id": "attachments",
+              "label": "Attachments",
+              "type": "array",
+              "required": false
+            },
+            {
+              "id": "replyToMessageId",
+              "label": "Reply To Message ID",
+              "type": "string",
+              "required": false
+            }
+          ],
+          "outputs": [
+            {
+              "id": "success",
+              "label": "Success",
+              "type": "boolean",
+              "required": true
+            },
+            {
+              "id": "messageId",
+              "label": "Message ID",
+              "type": "string",
+              "required": false
+            },
+            {
+              "id": "error",
+              "label": "Error",
+              "type": "string",
+              "required": false
+            }
+          ],
+          "properties": [
+            {
+              "id": "smtpHost",
+              "label": "SMTP Host",
+              "type": "text",
+              "required": true,
+              "defaultValue": "smtp.gmail.com"
+            },
+            {
+              "id": "smtpPort",
+              "label": "SMTP Port",
+              "type": "number",
+              "defaultValue": 587,
+              "validation": {
+                "min": 1,
+                "max": 65535
+              }
+            },
+            {
+              "id": "username",
+              "label": "Username/Email",
+              "type": "text",
+              "required": true
+            },
+            {
+              "id": "password",
+              "label": "Password/App Password",
+              "type": "text",
+              "required": true
+            },
+            {
+              "id": "fromName",
+              "label": "From Name",
+              "type": "text",
+              "defaultValue": "HR Department"
+            },
+            {
+              "id": "useTLS",
+              "label": "Use TLS",
+              "type": "boolean",
+              "defaultValue": true
+            },
+            {
+              "id": "cc",
+              "label": "CC (comma-separated)",
+              "type": "text",
+              "required": false
+            },
+            {
+              "id": "bcc",
+              "label": "BCC (comma-separated)",
+              "type": "text",
+              "required": false
+            }
+          ],
+          "validation": {
+            "requiredInputs": [
+              "to",
+              "subject",
+              "body"
+            ],
+            "requiredOutputs": [
+              "success"
+            ]
+          }
+        },
+        "properties": {
+          "smtpHost": "smtp.gmail.com",
+          "smtpPort": 587,
+          "username": "hr@company.com",
+          "password": "${EMAIL_PASSWORD}",
+          "fromName": "HR Department",
+          "useTLS": true,
+          "cc": "",
+          "bcc": ""
+        }
+      }
+    },
+    {
+      "id": "store-1",
+      "type": "default",
+      "position": {
+        "x": 2800,
+        "y": 100
+      },
+      "data": {
+        "label": "Log to Database",
+        "componentType": "data-store",
+        "componentDefinition": {
+          "id": "data-store",
+          "name": "Store Data",
+          "category": "data",
+          "description": "Store data to a database, cache, or external storage system",
+          "icon": "Database",
+          "color": "#10B981",
+          "inputs": [
+            {
+              "id": "data",
+              "label": "Data to Store",
+              "type": "any",
+              "required": true
+            },
+            {
+              "id": "key",
+              "label": "Storage Key",
+              "type": "string",
+              "required": false
+            }
+          ],
+          "outputs": [
+            {
+              "id": "success",
+              "label": "Success",
+              "type": "boolean",
+              "required": true
+            },
+            {
+              "id": "storedKey",
+              "label": "Stored Key",
+              "type": "string",
+              "required": true
+            },
+            {
+              "id": "error",
+              "label": "Error",
+              "type": "string",
+              "required": false
+            }
+          ],
+          "properties": [
+            {
+              "id": "storageType",
+              "label": "Storage Type",
+              "type": "select",
+              "defaultValue": "database",
+              "required": true,
+              "validation": {
+                "options": [
+                  {
+                    "value": "database",
+                    "label": "Database"
+                  },
+                  {
+                    "value": "cache",
+                    "label": "Cache"
+                  },
+                  {
+                    "value": "file",
+                    "label": "File System"
+                  },
+                  {
+                    "value": "s3",
+                    "label": "S3 Bucket"
+                  },
+                  {
+                    "value": "blob",
+                    "label": "Blob Storage"
+                  }
+                ]
+              }
+            },
+            {
+              "id": "collection",
+              "label": "Collection/Table Name",
+              "type": "text",
+              "required": true
+            },
+            {
+              "id": "operation",
+              "label": "Operation",
+              "type": "select",
+              "defaultValue": "insert",
+              "validation": {
+                "options": [
+                  {
+                    "value": "insert",
+                    "label": "Insert"
+                  },
+                  {
+                    "value": "update",
+                    "label": "Update"
+                  },
+                  {
+                    "value": "upsert",
+                    "label": "Upsert"
+                  },
+                  {
+                    "value": "replace",
+                    "label": "Replace"
+                  }
+                ]
+              }
+            },
+            {
+              "id": "ttl",
+              "label": "Time to Live (seconds)",
+              "type": "number",
+              "defaultValue": 0,
+              "validation": {
+                "min": 0
+              },
+              "conditional": {
+                "field": "storageType",
+                "value": "cache"
+              }
+            },
+            {
+              "id": "filePath",
+              "label": "File Path",
+              "type": "text",
+              "conditional": {
+                "field": "storageType",
+                "value": "file"
+              }
+            },
+            {
+              "id": "bucket",
+              "label": "Bucket Name",
+              "type": "text",
+              "conditional": {
+                "field": "storageType",
+                "value": "s3"
+              }
+            },
+            {
+              "id": "overwriteExisting",
+              "label": "Overwrite Existing",
+              "type": "boolean",
+              "defaultValue": false
+            },
+            {
+              "id": "validateSchema",
+              "label": "Validate Schema",
+              "type": "boolean",
+              "defaultValue": true
+            }
+          ],
+          "validation": {
+            "requiredInputs": [
+              "data"
+            ],
+            "requiredOutputs": [
+              "success",
+              "storedKey"
+            ]
+          }
+        },
+        "properties": {
+          "storageType": "database",
+          "collection": "reference_letter_log",
+          "operation": "insert",
+          "ttl": 0,
+          "filePath": "",
+          "bucket": "",
+          "overwriteExisting": false,
+          "validateSchema": true
+        }
+      }
+    }
+  ],
+  "edges": [
+    {
+      "id": "edge-1",
+      "source": "email-poll-1",
+      "sourceHandle": "selectedEmail",
+      "target": "condition-1",
+      "targetHandle": "input"
+    },
+    {
+      "id": "edge-2",
+      "source": "condition-1",
+      "sourceHandle": "true",
+      "target": "transform-1",
+      "targetHandle": "input"
+    },
+    {
+      "id": "edge-3",
+      "source": "transform-1",
+      "sourceHandle": "output",
+      "target": "workday-1",
+      "targetHandle": "employeeId"
+    },
+    {
+      "id": "edge-4",
+      "source": "workday-1",
+      "sourceHandle": "filteredData",
+      "target": "transform-2",
+      "targetHandle": "input"
+    },
+    {
+      "id": "edge-5",
+      "source": "transform-2",
+      "sourceHandle": "output",
+      "target": "template-1",
+      "targetHandle": "data"
+    },
+    {
+      "id": "edge-6",
+      "source": "transform-2",
+      "sourceHandle": "output",
+      "target": "template-1",
+      "targetHandle": "country"
+    },
+    {
+      "id": "edge-7",
+      "source": "template-1",
+      "sourceHandle": "filledDocument",
+      "target": "pdf-1",
+      "targetHandle": "content"
+    },
+    {
+      "id": "edge-8",
+      "source": "pdf-1",
+      "sourceHandle": "pdfBuffer",
+      "target": "email-send-1",
+      "targetHandle": "attachments"
+    },
+    {
+      "id": "edge-9",
+      "source": "transform-2",
+      "sourceHandle": "output",
+      "target": "llm-1",
+      "targetHandle": "input"
+    },
+    {
+      "id": "edge-10",
+      "source": "llm-1",
+      "sourceHandle": "output",
+      "target": "email-send-1",
+      "targetHandle": "body"
+    },
+    {
+      "id": "edge-11",
+      "source": "email-poll-1",
+      "sourceHandle": "selectedEmail",
+      "target": "email-send-1",
+      "targetHandle": "to"
+    },
+    {
+      "id": "edge-12",
+      "source": "email-poll-1",
+      "sourceHandle": "selectedEmail",
+      "target": "email-send-1",
+      "targetHandle": "replyToMessageId"
+    },
+    {
+      "id": "edge-13",
+      "source": "email-send-1",
+      "sourceHandle": "success",
+      "target": "store-1",
+      "targetHandle": "data"
+    }
+  ],
+  "viewport": {
+    "x": 0,
+    "y": 0,
+    "zoom": 0.8
+  },
+  "createdBy": { "$oid": "111111111111111111111111" },
+  "createdAt": { "$date": "2025-12-08T00:00:00.000Z" },
+  "lastModifiedBy": { "$oid": "111111111111111111111111" },
+  "lastModifiedAt": { "$date": "2025-12-08T00:00:00.000Z" },
+  "__v": 0
+}

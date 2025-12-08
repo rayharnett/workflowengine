@@ -1,0 +1,26 @@
+{
+  "mcpServers": {
+    "brave-search": {
+      "command": "npx",
+      "args": [
+        "-y",
+        "@modelcontextprotocol/server-brave-search"
+      ],
+      "env": {
+        "BRAVE_API_KEY": "BSA4gROR5lKFYLQ4KE1iMUI_7vKgDNG"
+      },
+      "disabled": false,
+      "autoApprove": ["brave_web_search", "brave_local_search"]
+    },
+    "fetch": {
+      "command": "C:\\Users\\rayha\\.local\\bin\\uvx.exe",
+      "args": [
+        "mcp-server-fetch"
+      ],
+      "disabled": false,
+      "autoApprove": [
+        "fetch"
+      ]
+    }
+  }
+}

@@ -1,0 +1,218 @@
+{
+  "name": "Multi-Agent Document Processing",
+  "description": "Demonstrates multi-agent orchestration with specialized agents for different document processing tasks",
+  "teamId": { "$oid": "000000000000000000000000" },
+  "status": "active",
+  "version": 1,
+  "configuration": {
+    "streaming_enabled": false,
+    "content_filtering_enabled": true,
+    "memory_enabled": true,
+    "authentication_required": false
+  },
+  "nodes": [
+    {
+      "id": "email-poll-1",
+      "type": "default",
+      "position": { "x": 100, "y": 200 },
+      "data": {
+        "label": "Poll for Documents",
+        "componentType": "integration-email-poll",
+        "properties": {
+          "mailboxType": "imap",
+          "host": "imap.gmail.com",
+          "port": 993,
+          "username": "documents@company.com",
+          "password": "${EMAIL_PASSWORD}",
+          "folder": "INBOX",
+          "pollInterval": 300,
+          "markAsRead": true,
+          "llmFilter": "Return true if this email contains document attachments (PDF, DOCX, or TXT files).",
+          "maxEmails": 5
+        }
+      }
+    },
+    {
+      "id": "transform-1",
+      "type": "default",
+      "position": { "x": 400, "y": 200 },
+      "data": {
+        "label": "Extract Document Info",
+        "componentType": "data-transform",
+        "properties": {
+          "transformType": "javascript",
+          "expression": "const email = input.selectedEmail;\nconst attachments = email.attachments || [];\n\nreturn {\n  emailFrom: email.from,\n  subject: email.subject,\n  attachments: attachments.map(att => ({\n    filename: att.filename,\n    contentType: att.contentType,\n    size: att.size\n  })),\n  documentCount: attachments.length,\n  timestamp: new Date().toISOString()\n};"
+        }
+      }
+    },
+    {
+      "id": "condition-1",
+      "type": "default",
+      "position": { "x": 700, "y": 200 },
+      "data": {
+        "label": "Check Document Type",
+        "componentType": "control-condition",
+        "properties": {
+          "condition": "input.attachments.some(att => att.contentType === 'application/pdf')",
+          "operator": "custom"
+        }
+      }
+    },
+    {
+      "id": "pdf-convert-1",
+      "type": "default",
+      "position": { "x": 1000, "y": 100 },
+      "data": {
+        "label": "PDF Processing Agent",
+        "componentType": "integration-pdf-convert",
+        "properties": {
+          "operation": "extract_text",
+          "inputPath": "{{attachments[0].filename}}",
+          "outputFormat": "text"
+        }
+      }
+    },
+    {
+      "id": "llm-pdf-analysis",
+      "type": "default",
+      "position": { "x": 1300, "y": 100 },
+      "data": {
+        "label": "PDF Analysis Agent",
+        "componentType": "llm-prompt",
+        "properties": {
+          "promptTemplate": "Analyze this PDF document content and provide:\n1. Document type classification\n2. Key information extraction\n3. Summary of main points\n4. Any action items or important dates\n\nContent:\n{{extractedText}}",
+          "model": "mistralai/ministral-3-3b",
+          "temperature": 0.3,
+          "maxTokens": 1000
+        }
+      }
+    },
+    {
+      "id": "llm-text-analysis",
+      "type": "default",
+      "position": { "x": 1000, "y": 300 },
+      "data": {
+        "label": "Text Analysis Agent",
+        "componentType": "llm-prompt",
+        "properties": {
+          "promptTemplate": "Analyze this text document and provide:\n1. Document classification\n2. Key topics and themes\n3. Summary\n4. Sentiment analysis\n\nDocument info:\nFrom: {{emailFrom}}\nSubject: {{subject}}\nAttachments: {{documentCount}} files",
+          "model": "mistralai/ministral-3-3b",
+          "temperature": 0.3,
+          "maxTokens": 800
+        }
+      }
+    },
+    {
+      "id": "transform-2",
+      "type": "default",
+      "position": { "x": 1600, "y": 200 },
+      "data": {
+        "label": "Consolidate Results",
+        "componentType": "data-transform",
+        "properties": {
+          "transformType": "javascript",
+          "expression": "// Merge results from different agents\nreturn {\n  processedAt: new Date().toISOString(),\n  documentType: input.documentType || 'unknown',\n  analysis: input.analysis || input.llmResponse,\n  source: input.emailFrom,\n  status: 'processed'\n};"
+        }
+      }
+    },
+    {
+      "id": "data-store-1",
+      "type": "default",
+      "position": { "x": 1900, "y": 200 },
+      "data": {
+        "label": "Store Analysis Results",
+        "componentType": "data-store",
+        "properties": {
+          "operation": "write",
+          "storageType": "mongodb",
+          "collection": "document_analysis",
+          "data": "{{output}}"
+        }
+      }
+    },
+    {
+      "id": "email-send-1",
+      "type": "default",
+      "position": { "x": 2200, "y": 200 },
+      "data": {
+        "label": "Send Analysis Report",
+        "componentType": "integration-email-send",
+        "properties": {
+          "smtpHost": "smtp.gmail.com",
+          "smtpPort": 587,
+          "username": "documents@company.com",
+          "password": "${SMTP_PASSWORD}",
+          "to": "{{emailFrom}}",
+          "subject": "Document Analysis Complete: {{subject}}",
+          "body": "Your document has been processed.\n\nAnalysis:\n{{analysis}}\n\nProcessed at: {{processedAt}}",
+          "replyTo": "documents@company.com"
+        }
+      }
+    }
+  ],
+  "edges": [
+    {
+      "id": "e1",
+      "source": "email-poll-1",
+      "sourceHandle": "selectedEmail",
+      "target": "transform-1",
+      "targetHandle": "input"
+    },
+    {
+      "id": "e2",
+      "source": "transform-1",
+      "sourceHandle": "output",
+      "target": "condition-1",
+      "targetHandle": "input"
+    },
+    {
+      "id": "e3-true",
+      "source": "condition-1",
+      "sourceHandle": "true",
+      "target": "pdf-convert-1",
+      "targetHandle": "input"
+    },
+    {
+      "id": "e4",
+      "source": "pdf-convert-1",
+      "sourceHandle": "output",
+      "target": "llm-pdf-analysis",
+      "targetHandle": "input"
+    },
+    {
+      "id": "e5",
+      "source": "llm-pdf-analysis",
+      "sourceHandle": "output",
+      "target": "transform-2",
+      "targetHandle": "input"
+    },
+    {
+      "id": "e3-false",
+      "source": "condition-1",
+      "sourceHandle": "false",
+      "target": "llm-text-analysis",
+      "targetHandle": "input"
+    },
+    {
+      "id": "e6",
+      "source": "llm-text-analysis",
+      "sourceHandle": "output",
+      "target": "transform-2",
+      "targetHandle": "input"
+    },
+    {
+      "id": "e7",
+      "source": "transform-2",
+      "sourceHandle": "output",
+      "target": "data-store-1",
+      "targetHandle": "input"
+    },
+    {
+      "id": "e8",
+      "source": "data-store-1",
+      "sourceHandle": "output",
+      "target": "email-send-1",
+      "targetHandle": "input"
+    }
+  ]
+}

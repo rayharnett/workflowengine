@@ -1,0 +1,116 @@
+{
+  "name": "Conditional Email Routing",
+  "description": "Route emails to different handlers based on priority level",
+  "teamId": { "$oid": "000000000000000000000000" },
+  "status": "active",
+  "version": 1,
+  "nodes": [
+    {
+      "id": "email-poll-1",
+      "type": "default",
+      "position": { "x": 100, "y": 200 },
+      "data": {
+        "label": "Poll Inbox",
+        "componentType": "integration-email-poll",
+        "properties": {
+          "mailboxType": "imap",
+          "host": "imap.gmail.com",
+          "port": 993,
+          "username": "inbox@company.com",
+          "password": "${EMAIL_PASSWORD}",
+          "folder": "INBOX",
+          "pollInterval": 120,
+          "markAsRead": false,
+          "llmFilter": "Return true for all emails",
+          "maxEmails": 10
+        }
+      }
+    },
+    {
+      "id": "transform-1",
+      "type": "default",
+      "position": { "x": 400, "y": 200 },
+      "data": {
+        "label": "Analyze Priority",
+        "componentType": "data-transform",
+        "properties": {
+          "transformType": "javascript",
+          "expression": "const email = input.selectedEmail;\nconst subject = email.subject.toLowerCase();\nconst body = email.body.toLowerCase();\n\n// Check for urgent keywords\nconst urgentKeywords = ['urgent', 'asap', 'emergency', 'critical', 'immediate'];\nconst isUrgent = urgentKeywords.some(kw => subject.includes(kw) || body.includes(kw));\n\nreturn {\n  email: email,\n  priority: isUrgent ? 'high' : 'normal',\n  timestamp: new Date().toISOString()\n};"
+        }
+      }
+    },
+    {
+      "id": "condition-1",
+      "type": "default",
+      "position": { "x": 700, "y": 200 },
+      "data": {
+        "label": "Check Priority",
+        "componentType": "control-condition",
+        "properties": {
+          "condition": "input.priority === 'high'",
+          "operator": "custom"
+        }
+      }
+    },
+    {
+      "id": "llm-urgent",
+      "type": "default",
+      "position": { "x": 1000, "y": 100 },
+      "data": {
+        "label": "Urgent Response",
+        "componentType": "llm-prompt",
+        "properties": {
+          "promptTemplate": "Generate an URGENT response to this high-priority email:\n\nSubject: {{email.subject}}\nBody: {{email.body}}\n\nAcknowledge the urgency and provide immediate assistance.",
+          "model": "mistralai/ministral-3-3b",
+          "temperature": 0.5,
+          "maxTokens": 300
+        }
+      }
+    },
+    {
+      "id": "llm-normal",
+      "type": "default",
+      "position": { "x": 1000, "y": 300 },
+      "data": {
+        "label": "Standard Response",
+        "componentType": "llm-prompt",
+        "properties": {
+          "promptTemplate": "Generate a standard professional response to this email:\n\nSubject: {{email.subject}}\nBody: {{email.body}}\n\nProvide helpful information.",
+          "model": "mistralai/ministral-3-3b",
+          "temperature": 0.7,
+          "maxTokens": 400
+        }
+      }
+    }
+  ],
+  "edges": [
+    {
+      "id": "e1",
+      "source": "email-poll-1",
+      "sourceHandle": "selectedEmail",
+      "target": "transform-1",
+      "targetHandle": "input"
+    },
+    {
+      "id": "e2",
+      "source": "transform-1",
+      "sourceHandle": "output",
+      "target": "condition-1",
+      "targetHandle": "input"
+    },
+    {
+      "id": "e3-true",
+      "source": "condition-1",
+      "sourceHandle": "true",
+      "target": "llm-urgent",
+      "targetHandle": "input"
+    },
+    {
+      "id": "e3-false",
+      "source": "condition-1",
+      "sourceHandle": "false",
+      "target": "llm-normal",
+      "targetHandle": "input"
+    }
+  ]
+}

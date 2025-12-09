@@ -22,3 +22,6 @@ pydantic>=2.0.0
 pytest>=7.0.0
 pytest-asyncio>=0.21.0
 hypothesis>=6.0.0
+
+# Development & Debugging
+debugpy>=1.8.0

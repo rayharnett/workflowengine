@@ -106,8 +106,8 @@ class TestWorkflowLoader:
             assert mock_client.admin.command.call_count == loader.max_retries
     
     @pytest.mark.asyncio
-    async def test_load_active_workflows(self, loader, sample_workflow_doc):
-        """Test loading active workflows from MongoDB."""
+    async def test_load_production_workflows(self, loader, sample_workflow_doc):
+        """Test loading production workflows from MongoDB."""
         # Set environment variables for substitution
         os.environ["EMAIL_USERNAME"] = "test@example.com"
         os.environ["EMAIL_PASSWORD"] = "secret123"
@@ -123,7 +123,7 @@ class TestWorkflowLoader:
         
         loader._collection = mock_collection
         
-        workflows = await loader.load_active_workflows()
+        workflows = await loader.load_production_workflows()
         
         assert len(workflows) == 1
         assert workflows[0].name == "Test Workflow"
@@ -139,8 +139,8 @@ class TestWorkflowLoader:
         del os.environ["EMAIL_PASSWORD"]
     
     @pytest.mark.asyncio
-    async def test_load_active_workflows_filters_by_status(self, loader):
-        """Test that only active workflows are loaded."""
+    async def test_load_production_workflows_filters_by_status(self, loader):
+        """Test that only production workflows are loaded."""
         mock_collection = MagicMock()
         
         async def mock_cursor():
@@ -151,13 +151,13 @@ class TestWorkflowLoader:
         
         loader._collection = mock_collection
         
-        await loader.load_active_workflows()
+        await loader.load_production_workflows()
         
-        # Verify the query filters by status="active"
-        mock_collection.find.assert_called_once_with({"status": "active"})
+        # Verify the query filters by status="production"
+        mock_collection.find.assert_called_once_with({"status": "production"})
     
     @pytest.mark.asyncio
-    async def test_load_active_workflows_skips_invalid(self, loader):
+    async def test_load_production_workflows_skips_invalid(self, loader):
         """Test that invalid workflows are skipped with warning."""
         invalid_doc = {
             "_id": "507f1f77bcf86cd799439011",
@@ -177,7 +177,7 @@ class TestWorkflowLoader:
         
         loader._collection = mock_collection
         
-        workflows = await loader.load_active_workflows()
+        workflows = await loader.load_production_workflows()
         
         # Should skip invalid workflow
         assert len(workflows) == 0
@@ -186,7 +186,7 @@ class TestWorkflowLoader:
     async def test_load_without_connection_raises_error(self, loader):
         """Test that loading without connection raises RuntimeError."""
         with pytest.raises(RuntimeError, match="Not connected to MongoDB"):
-            await loader.load_active_workflows()
+            await loader.load_production_workflows()
     
     def test_substitute_env_vars_string(self, loader):
         """Test environment variable substitution in strings."""

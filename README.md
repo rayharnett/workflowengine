@@ -116,7 +116,7 @@ See `docs/ENVIRONMENT_VARIABLES.md` for required values, defaults, and security 
 ## Architecture overview
 
 - **Entry point**: `src/workflow_engine/__main__.py` and `workflow_engine.py` bootstrap the engine, load workflows, and register callbacks.
-- **WorkflowLoader**: Pulls definitions from MongoDB, applies environment variable substitution, and validates active workflows before handing them to the runner (`workflow_loader.py`).
+- **WorkflowLoader**: Pulls definitions from MongoDB, applies environment variable substitution, and validates production workflows before handing them to the runner (`workflow_loader.py`).
 - **FlowController & AgentFactory**: Translate workflow definitions into ADK agents and tools, while `workflow_agent_factory.py` builds hierarchical agent graphs.
 - **TriggerManager**: Watches MongoDB trigger documents and schedules workflow executions when conditions are met.
 - **EventProcessor**: Normalizes ADK events, surfaces state deltas, and feeds streaming chunks to the rest of the engine.

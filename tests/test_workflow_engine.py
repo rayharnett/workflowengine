@@ -120,7 +120,7 @@ class TestWorkflowEngine:
         with patch('src.workflow_engine.workflow_engine.WorkflowLoader') as mock_loader_class:
             mock_loader = AsyncMock()
             mock_loader.connect = AsyncMock()
-            mock_loader.load_active_workflows = AsyncMock(return_value=[sample_workflow])
+            mock_loader.load_production_workflows = AsyncMock(return_value=[sample_workflow])
             mock_loader_class.return_value = mock_loader
             
             await engine._connect_and_load_workflows()
@@ -129,7 +129,7 @@ class TestWorkflowEngine:
             assert sample_workflow.id in engine.workflows
             assert engine.workflows[sample_workflow.id] == sample_workflow
             mock_loader.connect.assert_called_once()
-            mock_loader.load_active_workflows.assert_called_once()
+            mock_loader.load_production_workflows.assert_called_once()
     
     @pytest.mark.asyncio
     async def test_create_agents(self, engine_config, sample_workflow):

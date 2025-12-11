@@ -257,7 +257,7 @@ async def run_engine(config: EngineConfig) -> None:
         print("\n" + "=" * 60)
         print("Workflow Engine Started Successfully")
         print("=" * 60)
-        print(f"\nActive Workflows: {len(status['workflows'])}")
+        print(f"\nProduction Workflows: {len(status['workflows'])}")
         for workflow_id, workflow_info in status['workflows'].items():
             print(f"  - {workflow_info['name']}")
             print(f"    ID: {workflow_id}")

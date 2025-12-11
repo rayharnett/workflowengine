@@ -57,7 +57,7 @@ class WorkflowEngine:
     Main workflow engine that orchestrates the entire system.
     
     The engine:
-    1. Connects to MongoDB and loads active workflows
+    1. Connects to MongoDB and loads production workflows
     2. Creates ADK agents for each workflow
     3. Sets up session and artifact services
     4. Manages triggers (email polling, etc.)
@@ -115,7 +115,7 @@ class WorkflowEngine:
         
         This method:
         1. Connects to MongoDB (Requirement 2.1)
-        2. Loads active workflows (Requirement 2.2)
+        2. Loads production workflows (Requirement 2.2)
         3. Creates agents for each workflow (Requirement 3.1)
         4. Sets up ADK session and artifact services (Requirements 11.3, 11.4)
         5. Starts triggers
@@ -148,7 +148,7 @@ class WorkflowEngine:
             
             self.logger.info(
                 f"Workflow engine started successfully with "
-                f"{len(self.workflows)} active workflow(s)"
+                f"{len(self.workflows)} production workflow(s)"
             )
             
         except Exception as e:
@@ -248,7 +248,7 @@ class WorkflowEngine:
     
     async def _connect_and_load_workflows(self) -> None:
         """
-        Connect to MongoDB and load active workflows.
+        Connect to MongoDB and load production workflows.
         
         Requirement 2.1: Connect to MongoDB at configured connection string
         Requirement 2.2: Query for workflows where status="active"
@@ -265,14 +265,14 @@ class WorkflowEngine:
         # Connect to MongoDB (with retry logic)
         await self.workflow_loader.connect()
         
-        # Load active workflows
-        workflows = await self.workflow_loader.load_active_workflows()
+        # Load production workflows
+        workflows = await self.workflow_loader.load_production_workflows()
         
         # Store workflows by ID
         for workflow in workflows:
             self.workflows[workflow.id] = workflow
         
-        self.logger.info(f"Loaded {len(workflows)} active workflow(s)")
+        self.logger.info(f"Loaded {len(workflows)} production workflow(s)")
     
     async def _create_agents(self) -> None:
         """

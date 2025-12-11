@@ -1,9 +1,14 @@
 {
-  "name": "Document Generation Workflow",
+  "_id": {
+    "$oid": "693adaa8619dfe1221c3320f"
+  },
+  "name": "SAR Generation Workflow",
   "description": "Generates completed Word documents from templates using LLM processing, stores them in session memory, and converts to PDF",
-  "teamId": { "$oid": "000000000000000000000000" },
-  "status": "active",
-  "version": 1,
+  "teamId": {
+    "$oid": "000000000000000000000000"
+  },
+  "status": "production",
+  "version": 4,
   "configuration": {
     "streaming_enabled": false,
     "content_filtering_enabled": false,
@@ -14,10 +19,50 @@
     {
       "id": "simulation-trigger-1",
       "type": "default",
-      "position": { "x": 50, "y": 100 },
+      "position": {
+        "x": 50,
+        "y": 100
+      },
       "data": {
         "label": "Simulation Trigger",
         "componentType": "trigger-simulation",
+        "componentDefinition": {
+          "id": "trigger-simulation",
+          "name": "Simulation Trigger",
+          "category": "control",
+          "description": "Triggers workflow execution for testing and simulation purposes",
+          "icon": "Play",
+          "color": "#F59E0B",
+          "inputs": [],
+          "outputs": [
+            {
+              "id": "output",
+              "label": "Trigger Output",
+              "type": "any",
+              "required": true
+            }
+          ],
+          "properties": [
+            {
+              "id": "description",
+              "label": "Description",
+              "type": "textarea",
+              "defaultValue": "Starts document generation workflow for testing",
+              "required": false
+            },
+            {
+              "id": "testData",
+              "label": "Test Data",
+              "type": "json",
+              "required": false
+            }
+          ],
+          "validation": {
+            "requiredOutputs": [
+              "output"
+            ]
+          }
+        },
         "properties": {
           "description": "Starts document generation workflow for testing"
         }
@@ -26,25 +71,299 @@
     {
       "id": "template-loader-1",
       "type": "default",
-      "position": { "x": 300, "y": 100 },
+      "position": {
+        "x": 300,
+        "y": 100
+      },
       "data": {
         "label": "Load Document Template",
         "componentType": "document-template-loader",
+        "componentDefinition": {
+          "id": "document-template-loader",
+          "name": "Load Document Template",
+          "category": "document",
+          "description": "Loads document templates from filesystem or external sources",
+          "icon": "FileText",
+          "color": "#EC4899",
+          "inputs": [
+            {
+              "id": "trigger",
+              "label": "Trigger",
+              "type": "any",
+              "required": false
+            }
+          ],
+          "outputs": [
+            {
+              "id": "output",
+              "label": "Template Content",
+              "type": "string",
+              "required": true
+            },
+            {
+              "id": "metadata",
+              "label": "Template Metadata",
+              "type": "object",
+              "required": false
+            }
+          ],
+          "properties": [
+            {
+              "id": "templatePath",
+              "label": "Template Path",
+              "type": "text",
+              "defaultValue": "doc_templates/SAR_letters/uk/SAR.docx",
+              "required": true
+            },
+            {
+              "id": "templateType",
+              "label": "Template Type",
+              "type": "select",
+              "defaultValue": "docx",
+              "required": true,
+              "validation": {
+                "options": [
+                  {
+                    "value": "docx",
+                    "label": "Word Document (.docx)"
+                  },
+                  {
+                    "value": "html",
+                    "label": "HTML Template"
+                  },
+                  {
+                    "value": "plaintext",
+                    "label": "Plain Text"
+                  },
+                  {
+                    "value": "markdown",
+                    "label": "Markdown"
+                  }
+                ]
+              }
+            },
+            {
+              "id": "description",
+              "label": "Description",
+              "type": "textarea",
+              "defaultValue": "Loads Word document template from filesystem",
+              "required": false
+            },
+            {
+              "id": "encoding",
+              "label": "File Encoding",
+              "type": "select",
+              "defaultValue": "utf-8",
+              "validation": {
+                "options": [
+                  {
+                    "value": "utf-8",
+                    "label": "UTF-8"
+                  },
+                  {
+                    "value": "utf-16",
+                    "label": "UTF-16"
+                  },
+                  {
+                    "value": "ascii",
+                    "label": "ASCII"
+                  }
+                ]
+              }
+            },
+            {
+              "id": "storeInMemory",
+              "label": "Store in Session Memory",
+              "type": "boolean",
+              "defaultValue": true
+            },
+            {
+              "id": "memoryKey",
+              "label": "Memory Key",
+              "type": "text",
+              "defaultValue": "template_{{timestamp}}",
+              "required": false,
+              "conditional": {
+                "field": "storeInMemory",
+                "value": true
+              }
+            }
+          ],
+          "validation": {
+            "requiredOutputs": [
+              "output"
+            ]
+          }
+        },
         "properties": {
-          "templatePath": "doc_templates/reference_letters/uk/CFI-Reference-Letter-Template.docx",
-          "description": "Loads Word document template from filesystem"
+          "templatePath": "doc_templates/SAR_letters/uk/SAR.docx",
+          "description": "Loads Word document template from filesystem",
+          "storeInMemory": true,
+          "memoryKey": "template_{{timestamp}}"
         }
       }
     },
     {
       "id": "llm-completion-1",
       "type": "default",
-      "position": { "x": 600, "y": 100 },
+      "position": {
+        "x": 600,
+        "y": 100
+      },
       "data": {
         "label": "Complete Document with LLM",
         "componentType": "document-completion",
+        "componentDefinition": {
+          "id": "document-completion",
+          "name": "Complete Document with LLM",
+          "category": "document",
+          "description": "Completes document templates using LLM text generation and stores results in memory",
+          "icon": "Sparkles",
+          "color": "#EC4899",
+          "inputs": [
+            {
+              "id": "input",
+              "label": "Template Content",
+              "type": "string",
+              "required": true
+            }
+          ],
+          "outputs": [
+            {
+              "id": "output",
+              "label": "Completed Document",
+              "type": "string",
+              "required": true
+            },
+            {
+              "id": "metadata",
+              "label": "Metadata",
+              "type": "object",
+              "required": false
+            }
+          ],
+          "properties": [
+            {
+              "id": "promptTemplate",
+              "label": "Prompt Template",
+              "type": "textarea",
+              "defaultValue": "Generate a complete letter. Return ONLY the letter text with no additional commentary.",
+              "required": true
+            },
+            {
+              "id": "model",
+              "label": "Model",
+              "type": "select",
+              "defaultValue": "gpt-4",
+              "required": true,
+              "validation": {
+                "options": [
+                  {
+                    "value": "gpt-4",
+                    "label": "GPT-4"
+                  },
+                  {
+                    "value": "gpt-4-turbo",
+                    "label": "GPT-4 Turbo"
+                  },
+                  {
+                    "value": "gpt-3.5-turbo",
+                    "label": "GPT-3.5 Turbo"
+                  },
+                  {
+                    "value": "openai/gpt-oss-20b",
+                    "label": "GPT-OSS-20B"
+                  },
+                  {
+                    "value": "claude-3-opus",
+                    "label": "Claude 3 Opus"
+                  },
+                  {
+                    "value": "claude-3-sonnet",
+                    "label": "Claude 3 Sonnet"
+                  }
+                ]
+              }
+            },
+            {
+              "id": "temperature",
+              "label": "Temperature",
+              "type": "number",
+              "defaultValue": 0.7,
+              "validation": {
+                "min": 0,
+                "max": 2
+              }
+            },
+            {
+              "id": "maxTokens",
+              "label": "Max Tokens",
+              "type": "number",
+              "defaultValue": 2000,
+              "validation": {
+                "min": 1,
+                "max": 8192
+              }
+            },
+            {
+              "id": "topP",
+              "label": "Top P",
+              "type": "number",
+              "defaultValue": 1,
+              "validation": {
+                "min": 0,
+                "max": 1
+              }
+            },
+            {
+              "id": "storeInMemory",
+              "label": "Store in Session Memory",
+              "type": "boolean",
+              "defaultValue": true
+            },
+            {
+              "id": "memoryKey",
+              "label": "Memory Key",
+              "type": "text",
+              "defaultValue": "completed_document_{{timestamp}}",
+              "required": false,
+              "conditional": {
+                "field": "storeInMemory",
+                "value": true
+              }
+            },
+            {
+              "id": "frequencyPenalty",
+              "label": "Frequency Penalty",
+              "type": "number",
+              "defaultValue": 0,
+              "validation": {
+                "min": -2,
+                "max": 2
+              }
+            },
+            {
+              "id": "presencePenalty",
+              "label": "Presence Penalty",
+              "type": "number",
+              "defaultValue": 0,
+              "validation": {
+                "min": -2,
+                "max": 2
+              }
+            }
+          ],
+          "validation": {
+            "requiredInputs": [
+              "input"
+            ],
+            "requiredOutputs": [
+              "output"
+            ]
+          }
+        },
         "properties": {
-          "promptTemplate": "Generate a complete professional reference letter. Return ONLY the letter text with no additional commentary.\n\nCreate a reference letter with this structure:\n1. Sender information (name, title, company, address, phone, email)\n2. Date: December 11, 2025\n3. Recipient information\n4. Professional salutation\n5. Introduction paragraph\n6. Body paragraph with specific achievements\n7. Conclusion with recommendation\n8. Professional closing and signature\n\nUse realistic fictional data. Return ONLY the formatted letter text.",
+          "promptTemplate": "Complete the provided template using fictitious data. Only return the document, and nothing else.",
           "model": "openai/gpt-oss-20b",
           "temperature": 0.7,
           "maxTokens": 2000,
@@ -56,10 +375,173 @@
     {
       "id": "pdf-conversion-1",
       "type": "default",
-      "position": { "x": 900, "y": 100 },
+      "position": {
+        "x": 900,
+        "y": 100
+      },
       "data": {
         "label": "Convert to PDF",
         "componentType": "pdf-convert",
+        "componentDefinition": {
+          "id": "pdf-convert",
+          "name": "Convert to PDF",
+          "category": "document",
+          "description": "Converts documents to PDF format with customizable formatting options",
+          "icon": "FileDown",
+          "color": "#EC4899",
+          "inputs": [
+            {
+              "id": "input",
+              "label": "Document Content",
+              "type": "string",
+              "required": true
+            }
+          ],
+          "outputs": [
+            {
+              "id": "output",
+              "label": "PDF File",
+              "type": "object",
+              "required": true
+            },
+            {
+              "id": "outputPath",
+              "label": "Output Path",
+              "type": "string",
+              "required": false
+            },
+            {
+              "id": "metadata",
+              "label": "Metadata",
+              "type": "object",
+              "required": false
+            }
+          ],
+          "properties": [
+            {
+              "id": "inputFormat",
+              "label": "Input Format",
+              "type": "select",
+              "defaultValue": "plaintext",
+              "validation": {
+                "options": [
+                  {
+                    "value": "plaintext",
+                    "label": "Plain Text"
+                  },
+                  {
+                    "value": "html",
+                    "label": "HTML"
+                  },
+                  {
+                    "value": "markdown",
+                    "label": "Markdown"
+                  },
+                  {
+                    "value": "docx",
+                    "label": "Word Document"
+                  }
+                ]
+              }
+            },
+            {
+              "id": "pageSize",
+              "label": "Page Size",
+              "type": "select",
+              "defaultValue": "A4",
+              "validation": {
+                "options": [
+                  {
+                    "value": "A4",
+                    "label": "A4"
+                  },
+                  {
+                    "value": "Letter",
+                    "label": "Letter (US)"
+                  },
+                  {
+                    "value": "Legal",
+                    "label": "Legal"
+                  },
+                  {
+                    "value": "A3",
+                    "label": "A3"
+                  }
+                ]
+              }
+            },
+            {
+              "id": "orientation",
+              "label": "Orientation",
+              "type": "select",
+              "defaultValue": "portrait",
+              "validation": {
+                "options": [
+                  {
+                    "value": "portrait",
+                    "label": "Portrait"
+                  },
+                  {
+                    "value": "landscape",
+                    "label": "Landscape"
+                  }
+                ]
+              }
+            },
+            {
+              "id": "margins",
+              "label": "Margins (mm)",
+              "type": "json",
+              "defaultValue": {
+                "top": 25,
+                "right": 25,
+                "bottom": 25,
+                "left": 25
+              }
+            },
+            {
+              "id": "outputPath",
+              "label": "Output Path",
+              "type": "text",
+              "defaultValue": "output/generated_documents/",
+              "required": false
+            },
+            {
+              "id": "filename",
+              "label": "Output Filename",
+              "type": "text",
+              "defaultValue": "document_{{timestamp}}",
+              "required": false
+            },
+            {
+              "id": "description",
+              "label": "Description",
+              "type": "textarea",
+              "defaultValue": "Converts completed Word document to PDF format",
+              "required": false
+            },
+            {
+              "id": "includeTableOfContents",
+              "label": "Include Table of Contents",
+              "type": "boolean",
+              "defaultValue": false
+            },
+            {
+              "id": "compression",
+              "label": "Enable Compression",
+              "type": "boolean",
+              "defaultValue": true
+            }
+          ],
+          "validation": {
+            "requiredInputs": [
+              "input"
+            ],
+            "requiredOutputs": [
+              "output"
+            ]
+          }
+        },
         "properties": {
           "pageSize": "A4",
           "orientation": "portrait",
@@ -73,23 +555,31 @@
     {
       "id": "e1",
       "source": "simulation-trigger-1",
-      "sourceHandle": "output",
       "target": "template-loader-1",
+      "sourceHandle": "output",
       "targetHandle": "input"
     },
     {
       "id": "e2",
       "source": "template-loader-1",
-      "sourceHandle": "output",
       "target": "llm-completion-1",
+      "sourceHandle": "output",
       "targetHandle": "input"
     },
     {
       "id": "e3",
       "source": "llm-completion-1",
-      "sourceHandle": "output",
       "target": "pdf-conversion-1",
+      "sourceHandle": "output",
       "targetHandle": "input"
     }
-  ]
+  ],
+  "lastModifiedAt": {
+    "$date": "2025-12-11T15:17:58.448Z"
+  },
+  "viewport": {
+    "x": 0,
+    "y": 0,
+    "zoom": 1
+  }
 }

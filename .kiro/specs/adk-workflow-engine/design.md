@@ -78,7 +78,7 @@ The system architecture follows a modular design with clear separation between:
 class WorkflowLoader:
     def __init__(self, mongo_uri: str, database: str, collection: str)
     async def connect(self) -> None
-    async def load_active_workflows(self) -> List[WorkflowDefinition]
+    async def load_production_workflows(self) -> List[WorkflowDefinition]
     async def watch_for_changes(self) -> AsyncIterator[WorkflowDefinition]
     def _substitute_env_vars(self, value: Any) -> Any
 ```

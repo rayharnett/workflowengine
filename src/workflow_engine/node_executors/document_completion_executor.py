@@ -75,9 +75,38 @@ class DocumentCompletionExecutor(BaseNodeExecutor):
         self._verify_input_integrity(inputs, properties, tool_context)
         
         try:
-            # Get required inputs
-            document_content = self._get_input(inputs, "document_content", required=True)
-            template_metadata = self._get_input(inputs, "template_metadata", required=True)
+            # Get inputs (relax requirements to allow memory reference)
+            document_content = self._get_input(inputs, "document_content", required=False)
+            template_metadata = self._get_input(inputs, "template_metadata", required=False)
+            
+            # Check if we need to retrieve from memory
+            memory_reference = self._get_input(inputs, "memory_reference")
+            
+            if memory_reference and (not document_content or not template_metadata):
+                try:
+                    self.logger.info(f"Retrieving template from session memory using reference: {memory_reference.get('key')}")
+                    template_data = await self._retrieve_from_session_memory(tool_context, memory_reference)
+                    
+                    if not document_content:
+                        document_content = template_data.get("document_content")
+                    if not template_metadata:
+                        template_metadata = template_data.get("template_metadata")
+                except Exception as e:
+                    self.logger.warning(f"Failed to retrieve from session memory: {e}")
+                    # Don't raise yet, check if we have direct inputs
+            
+            # Validate we have what we need
+            if not document_content:
+                raise ValueError("document_content is required (either provided directly or via memory_reference)")
+            
+            if not template_metadata:
+                # If we have content but no metadata, we can construct minimal metadata
+                self.logger.warning("template_metadata missing, using default")
+                template_metadata = {
+                    "filename": "unknown_template.docx",
+                    "size": len(document_content),
+                    "format": "docx"
+                }
             
             # Validate document content
             if not isinstance(document_content, bytes):
@@ -175,11 +204,9 @@ class DocumentCompletionExecutor(BaseNodeExecutor):
         """
         Extract text representation from Word document for LLM processing.
         
-        This method identifies placeholders and document structure to preserve
-        during LLM completion. It analyzes the document to understand:
-        - Placeholder patterns (e.g., [NAME], {{field}}, _______)
-        - Document sections and their purposes
-        - Formatting requirements that must be maintained
+        This method attempts to parse the Word document to extract actual text content.
+        If python-docx is available, it provides the real content.
+        Otherwise, it falls back to structural analysis.
         
         Args:
             document_content: Raw document bytes
@@ -191,6 +218,51 @@ class DocumentCompletionExecutor(BaseNodeExecutor):
         filename = template_metadata.get("filename", "unknown.docx")
         size = template_metadata.get("size", len(document_content))
         
+        extracted_text = ""
+        is_real_content = False
+        
+        # Try to extract actual text using python-docx
+        try:
+            from docx import Document
+            import io
+            
+            doc_stream = io.BytesIO(document_content)
+            doc = Document(doc_stream)
+            
+            paragraphs = []
+            for p in doc.paragraphs:
+                if p.text.strip():
+                    paragraphs.append(p.text)
+            
+            # Also check tables
+            for table in doc.tables:
+                for row in table.rows:
+                    row_texts = [cell.text.strip() for cell in row.cells if cell.text.strip()]
+                    if row_texts:
+                        paragraphs.append(" | ".join(row_texts))
+            
+            if paragraphs:
+                extracted_text = "\n\n".join(paragraphs)
+                is_real_content = True
+                self.logger.debug(f"Successfully extracted {len(extracted_text)} chars from {filename}")
+            
+        except ImportError:
+            self.logger.warning("python-docx not available for text extraction")
+        except Exception as e:
+            self.logger.warning(f"Failed to extract text from document: {e}")
+        
+        if is_real_content:
+            return f"""
+Word Document Content ({filename}):
+==================================================
+{extracted_text}
+==================================================
+
+Please complete the above document. Fill in any placeholders (like [NAME], {{DATE}}, etc.) with realistic fictional data.
+Maintain the exact formatting and structure as implied by the text.
+"""
+        
+        # Fallback to analysis if extraction failed
         # Analyze document structure and identify common placeholder patterns
         placeholder_patterns = self._identify_placeholder_patterns(document_content)
         document_sections = self._analyze_document_sections(filename)
@@ -308,9 +380,7 @@ GENERAL DOCUMENT STRUCTURE:
             Constructed prompt string
         """
         # Replace common template variables
-        prompt = prompt_template.replace("{{document_content}}", document_text)
-        prompt = prompt.replace("{{filename}}", template_metadata.get("filename", ""))
-        prompt = prompt.replace("{{timestamp}}", datetime.now(timezone.utc).isoformat())
+        prompt = prompt_template + "\n\n" + document_text
         
         return prompt
     
@@ -429,6 +499,50 @@ GENERAL DOCUMENT STRUCTURE:
         
         return employee_data
     
+    async def _retrieve_from_session_memory(
+        self,
+        tool_context: Any,
+        memory_reference: Dict[str, Any]
+    ) -> Dict[str, Any]:
+        """
+        Retrieve document data from session memory.
+        
+        Args:
+            tool_context: Tool execution context
+            memory_reference: Memory reference object
+            
+        Returns:
+            Dictionary with document content and metadata
+        """
+        memory_key = memory_reference.get("key")
+        if not memory_key:
+            raise ValueError("Invalid memory reference: missing command key")
+            
+        document_data = None
+        
+        # Approach 1: ADK Session State (Primary)
+        if hasattr(tool_context, 'state') and tool_context.state is not None:
+            if memory_key in tool_context.state:
+                document_data = tool_context.state[memory_key]
+        
+        # Approach 2: ADK Session Service
+        if not document_data and hasattr(tool_context, 'session_service') and tool_context.session_service:
+            try:
+                if hasattr(tool_context.session_service, 'get_data'):
+                    document_data = await tool_context.session_service.get_data(memory_key)
+                elif hasattr(tool_context.session_service, 'get'):
+                    document_data = await tool_context.session_service.get(memory_key)
+            except Exception:
+                pass
+                
+        if not document_data:
+            raise NodeExecutionError(
+                self.node_id,
+                f"Template not found in session memory: {memory_key}"
+            )
+            
+        return document_data
+
     async def _invoke_llm(
         self,
         tool_context: Any,

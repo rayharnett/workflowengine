@@ -24,7 +24,7 @@ class WorkflowLoader:
     
     Handles:
     - Async MongoDB connection with exponential backoff retry
-    - Querying for active workflows (status="active")
+    - Querying for production workflows (status="production")
     - Environment variable substitution in workflow properties
     - Workflow change watching (optional for future)
     """
@@ -104,16 +104,16 @@ class WorkflowLoader:
                 logger.critical(f"Unexpected error during MongoDB connection: {e}")
                 raise
     
-    async def load_active_workflows(self) -> List[WorkflowDefinition]:
+    async def load_production_workflows(self) -> List[WorkflowDefinition]:
         """
-        Load all active workflows from MongoDB.
+        Load all production workflows from MongoDB.
         
-        Queries for workflows where status="active" and parses them into
+        Queries for workflows where status="production" and parses them into
         WorkflowDefinition objects. Performs environment variable substitution
         on all workflow properties.
         
         Returns:
-            List of WorkflowDefinition objects for active workflows
+            List of WorkflowDefinition objects for production workflows
             
         Raises:
             RuntimeError: If not connected to MongoDB
@@ -121,13 +121,13 @@ class WorkflowLoader:
         if self._collection is None:
             raise RuntimeError("Not connected to MongoDB. Call connect() first.")
         
-        logger.info("Loading active workflows from MongoDB...")
+        logger.info("Loading production workflows from MongoDB...")
         
         workflows = []
         
         try:
-            # Query for active workflows
-            cursor = self._collection.find({"status": "active"})
+            # Query for production workflows
+            cursor = self._collection.find({"status": "production"})
             
             async for doc in cursor:
                 try:
@@ -161,7 +161,7 @@ class WorkflowLoader:
                     )
                     continue
             
-            logger.info(f"Successfully loaded {len(workflows)} active workflow(s)")
+            logger.info(f"Successfully loaded {len(workflows)} production workflow(s)")
             return workflows
             
         except Exception as e:

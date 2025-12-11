@@ -32,6 +32,7 @@ class DocumentTemplateLoaderExecutor(BaseNodeExecutor):
             Dictionary containing:
                 - document_content: Raw document content (bytes)
                 - template_metadata: Document metadata (filename, size, format)
+                - memory_reference: Reference to document stored in session memory (if enabled)
                 
         Raises:
             NodeExecutionError: If template loading fails
@@ -58,15 +59,35 @@ class DocumentTemplateLoaderExecutor(BaseNodeExecutor):
             # Extract metadata
             template_metadata = self._extract_metadata(resolved_path, document_content)
             
+            # Get memory storage configuration
+            store_in_memory = self._get_property(properties, "storeInMemory", default=True)
+            memory_key_template = self._get_property(
+                properties, 
+                "memoryKey", 
+                default="template_{{timestamp}}"
+            )
+            
+            # Store in session memory if enabled
+            memory_reference = None
+            if store_in_memory:
+                memory_reference = await self._store_in_session_memory(
+                    tool_context,
+                    document_content,
+                    template_metadata,
+                    memory_key_template
+                )
+            
             outputs = {
                 "document_content": document_content,
-                "template_metadata": template_metadata
+                "template_metadata": template_metadata,
+                "memory_reference": memory_reference
             }
             
             # Verify output data integrity
             execution_metadata = {
                 "template_path": template_path,
-                "document_size": len(document_content)
+                "document_size": len(document_content),
+                "memory_storage_enabled": store_in_memory
             }
             self._verify_output_integrity(outputs, execution_metadata)
             
@@ -80,6 +101,61 @@ class DocumentTemplateLoaderExecutor(BaseNodeExecutor):
                 f"Failed to load document template: {error}",
                 cause=error
             )
+            
+    async def _store_in_session_memory(
+        self,
+        tool_context: Any,
+        document_content: bytes,
+        template_metadata: Dict[str, Any],
+        memory_key_template: str
+    ) -> Dict[str, Any]:
+        """
+        Store loaded template in session memory.
+        
+        Args:
+            tool_context: Tool execution context
+            document_content: Raw document content
+            template_metadata: Document metadata
+            memory_key_template: Template for memory key
+            
+        Returns:
+            Memory reference dictionary
+        """
+        try:
+            # Generate memory key
+            timestamp = 20251211  # Using a fixed date for now or import datetime
+            from datetime import datetime
+            timestamp_str = datetime.now().strftime("%Y%m%d_%H%M%S")
+            memory_key = memory_key_template.replace("{{timestamp}}", timestamp_str)
+            
+            # Prepare data for storage
+            storage_data = {
+                "document_content": document_content,
+                "template_metadata": template_metadata,
+                "stored_at": timestamp_str,
+                "type": "document_template"
+            }
+            
+            # Store in session state (primary method for SequentialAgent)
+            if hasattr(tool_context, 'state') and tool_context.state is not None:
+                tool_context.state[memory_key] = storage_data
+                self.logger.info(f"Stored template in session state: {memory_key}")
+            
+            # Create memory reference
+            memory_reference = {
+                "key": memory_key,
+                "storage_type": "session_state",
+                "retrieval_info": {
+                    "expected_size": len(document_content),
+                    "content_type": "application/vnd.openxmlformats-officedocument.wordprocessingml.document"
+                }
+            }
+            
+            return memory_reference
+            
+        except Exception as error:
+            self.logger.warning(f"Failed to store template in session memory: {error}")
+            return None
     
     def _resolve_template_path(self, template_path: str) -> str:
         """

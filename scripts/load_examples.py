@@ -75,7 +75,7 @@ def load_workflows(mongo_uri: str, database: str, collection: str, examples_dir:
     print(f"\n{'='*60}")
     print(f"Summary: Loaded {loaded_count} new workflows")
     print(f"Total workflows in collection: {workflows_collection.count_documents({})}")
-    print(f"Active workflows: {workflows_collection.count_documents({'status': 'active'})}")
+    print(f"Production workflows: {workflows_collection.count_documents({'status': 'production'})}")
     print(f"{'='*60}")
     
     return True

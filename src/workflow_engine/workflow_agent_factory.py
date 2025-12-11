@@ -167,6 +167,10 @@ class WorkflowAgentFactory:
         is_sequential = self._is_sequential(workflow, graph)
         
         if is_sequential and not has_parallel:
+            # Check if this should be treated as a simple workflow instead
+            # For workflows with certain node types that work better with single-agent orchestration
+            if self._should_use_simple_orchestration(workflow):
+                return WorkflowType.SIMPLE
             return WorkflowType.SEQUENTIAL
         elif has_parallel and not is_sequential:
             return WorkflowType.PARALLEL
@@ -297,6 +301,25 @@ class WorkflowAgentFactory:
                 return False
         
         return True
+    
+    def _should_use_simple_orchestration(
+        self,
+        workflow: WorkflowDefinition
+    ) -> bool:
+        """
+        Determine if a sequential workflow should use simple (single-agent) orchestration.
+        
+        Some workflows work better with a single LLM agent that has access to all tools
+        rather than creating separate agents for each node.
+        
+        Args:
+            workflow: Workflow definition to analyze
+            
+        Returns:
+            True if workflow should use simple orchestration, False otherwise
+        """
+        # Use SequentialAgent approach with proper state sharing
+        return False
     
     async def _create_sequential_agent(
         self,
@@ -459,39 +482,96 @@ class WorkflowAgentFactory:
         self,
         node: NodeDefinition,
         workflow: WorkflowDefinition
-    ) -> LlmAgent:
+    ):
         """
-        Create an LlmAgent for a single workflow node.
+        Create a NodeAgent for deterministic single execution of a workflow node.
         
-        This creates a mini-agent that can execute the node's logic
-        as part of a larger workflow agent.
+        This creates a custom BaseAgent that executes the node's executor exactly
+        once, providing predictable workflow step execution. Unlike LlmAgent which
+        uses LLM reasoning to decide tool execution (potentially multiple times),
+        NodeAgent executes directly and yields a completion event.
         
         Args:
             node: Node definition
             workflow: Parent workflow definition
             
         Returns:
-            Configured LlmAgent for the node
+            Configured NodeAgent for deterministic single execution
         """
-        # Create a mini-workflow with just this node
-        from .workflow_definition import WorkflowDefinition
+        from .node_agent import NodeAgent
+        from .llm_factory import LLMFactory
         
-        mini_workflow = WorkflowDefinition(
-            id=f"{workflow.id}_{node.id}",
-            name=f"{workflow.name}_{node.id}",
-            description=node.label or f"Node {node.id}",
-            status="active",
-            nodes=[node],
-            edges=[],  # No edges for single node
-            team_id=workflow.team_id,
-            version=workflow.version,
-            configuration=workflow.configuration
+        # Get executor for this node type
+        executor_class = self.agent_factory.EXECUTOR_MAP.get(node.component_type)
+        if not executor_class:
+            raise ValueError(f"No executor found for node type '{node.component_type}'")
+        
+        # Check if executor needs LLM (document-completion, llm-prompt, etc.)
+        llm_requiring_types = ["document-completion", "llm-prompt", "integration-email-poll"]
+        if node.component_type in llm_requiring_types:
+            # Create LLM instance and pass to executor
+            try:
+                llm = LLMFactory.create_llm(self.llm_config)
+                executor = executor_class(node.id, node.component_type, llm_instance=llm)
+                self.logger.info(f"Created executor with LLM for node {node.id}")
+            except Exception as e:
+                self.logger.warning(f"Failed to create LLM for {node.id}: {e}. Using executor without LLM.")
+                executor = executor_class(node.id, node.component_type)
+        else:
+            executor = executor_class(node.id, node.component_type)
+        
+        # Set output_key for SequentialAgent communication
+        output_key = f"{node.id.replace('-', '_')}_output"
+        
+        # Determine input keys based on node type and workflow edges
+        input_keys = self._get_input_keys_for_node(node, workflow)
+        
+        # Create the NodeAgent for deterministic single execution
+        node_agent = NodeAgent(
+            name=self.agent_factory._sanitize_agent_name(f"{node.id}_agent"),
+            executor=executor,
+            node_id=node.id,
+            node_type=node.component_type,
+            properties=node.properties,
+            workflow_name=workflow.name,
+            output_key=output_key,
+            input_keys=input_keys,
+            description=f"Execute {node.label or node.id} in {workflow.name}"
         )
         
-        # Use AgentFactory to create agent for this mini-workflow
-        agent = await self.agent_factory.create_agent(mini_workflow)
+        self.logger.info(
+            f"Created NodeAgent '{node.id}' for deterministic execution "
+            f"(type: {node.component_type}, output_key: '{output_key}')"
+        )
         
-        return agent
+        return node_agent
+    
+    def _get_input_keys_for_node(
+        self,
+        node: NodeDefinition,
+        workflow: WorkflowDefinition
+    ) -> list:
+        """
+        Determine input state keys for a node based on workflow edges.
+        
+        Args:
+            node: Node definition
+            workflow: Parent workflow definition
+            
+        Returns:
+            List of state keys to read as inputs
+        """
+        input_keys = []
+        
+        # Find edges that target this node
+        for edge in workflow.edges:
+            if edge.target == node.id:
+                # Input key follows pattern: source_node_id_output
+                source_key = f"{edge.source.replace('-', '_')}_output"
+                if source_key not in input_keys:
+                    input_keys.append(source_key)
+        
+        return input_keys
     
     async def _wrap_subworkflow_as_agent_tool(
         self,
@@ -528,3 +608,43 @@ class WorkflowAgentFactory:
         self.logger.info(f"Created AgentTool for sub-workflow {subworkflow.name}")
         
         return agent_tool
+    
+    def _create_node_instructions(
+        self,
+        node: NodeDefinition,
+        workflow: WorkflowDefinition
+    ) -> str:
+        """
+        Create focused instructions for a single node agent.
+        
+        Args:
+            node: Node definition
+            workflow: Parent workflow definition
+            
+        Returns:
+            Instruction string for the node agent
+        """
+        node_descriptions = {
+            "trigger-simulation": "You trigger workflow execution for testing. Call the execute tool once and return a brief confirmation.",
+            "document-template-loader": "You load a Word document template from the filesystem. Call the execute tool once to load the template and return the document content.",
+            "document-completion": "You complete a document template using AI. Use the document content from the previous step to generate a completed document with realistic data.",
+            "pdf-convert": "You convert a completed Word document to PDF format. Use the completed document from the previous step to create a PDF file."
+        }
+        
+        base_instruction = node_descriptions.get(
+            node.component_type,
+            f"You execute the {node.component_type} operation."
+        )
+        
+        instructions = f"""You are the {node.label or node.id} agent in the {workflow.name} workflow.
+
+TASK: {base_instruction}
+
+INSTRUCTIONS:
+1. Call your execute tool EXACTLY ONCE
+2. Process the results and provide a brief summary
+3. Your output will be automatically stored in the shared state for the next agent
+
+Execute your task now."""
+        
+        return instructions

@@ -298,7 +298,7 @@ from src.workflow_engine.node_executors.transform_executor import TransformExecu
 @pytest.mark.asyncio
 async def test_transform_executor_javascript_simple():
     """Test JavaScript transformation with simple expression."""
-    executor = TransformExecutor("transform-1")
+    executor = TransformExecutor("transform-1", "data-transform")
     
     inputs = {"input": {"value": 10}}
     properties = {
@@ -314,7 +314,7 @@ async def test_transform_executor_javascript_simple():
 @pytest.mark.asyncio
 async def test_transform_executor_javascript_complex():
     """Test JavaScript transformation with complex logic."""
-    executor = TransformExecutor("transform-1")
+    executor = TransformExecutor("transform-1", "data-transform")
     
     inputs = {"input": {"numbers": [1, 2, 3, 4, 5]}}
     properties = {
@@ -330,7 +330,7 @@ async def test_transform_executor_javascript_complex():
 @pytest.mark.asyncio
 async def test_transform_executor_javascript_object_creation():
     """Test JavaScript transformation that creates new objects."""
-    executor = TransformExecutor("transform-1")
+    executor = TransformExecutor("transform-1", "data-transform")
     
     inputs = {"input": {"firstName": "John", "lastName": "Doe"}}
     properties = {
@@ -346,7 +346,7 @@ async def test_transform_executor_javascript_object_creation():
 @pytest.mark.asyncio
 async def test_transform_executor_template_simple():
     """Test template transformation with simple variables."""
-    executor = TransformExecutor("transform-1")
+    executor = TransformExecutor("transform-1", "data-transform")
     
     inputs = {"input": {"name": "Alice", "age": 30}}
     properties = {
@@ -362,7 +362,7 @@ async def test_transform_executor_template_simple():
 @pytest.mark.asyncio
 async def test_transform_executor_template_nested():
     """Test template transformation with nested paths."""
-    executor = TransformExecutor("transform-1")
+    executor = TransformExecutor("transform-1", "data-transform")
     
     inputs = {"input": {"user": {"profile": {"name": "Bob", "city": "NYC"}}}}
     properties = {
@@ -378,7 +378,7 @@ async def test_transform_executor_template_nested():
 @pytest.mark.asyncio
 async def test_transform_executor_template_missing_variable():
     """Test template transformation with missing variable."""
-    executor = TransformExecutor("transform-1")
+    executor = TransformExecutor("transform-1", "data-transform")
     
     inputs = {"input": {"name": "Charlie"}}
     properties = {
@@ -395,7 +395,7 @@ async def test_transform_executor_template_missing_variable():
 @pytest.mark.asyncio
 async def test_transform_executor_jsonpath_simple():
     """Test JSONPath transformation with simple query."""
-    executor = TransformExecutor("transform-1")
+    executor = TransformExecutor("transform-1", "data-transform")
     
     inputs = {"input": {"users": [{"name": "Alice"}, {"name": "Bob"}]}}
     properties = {
@@ -411,7 +411,7 @@ async def test_transform_executor_jsonpath_simple():
 @pytest.mark.asyncio
 async def test_transform_executor_jsonpath_multiple_matches():
     """Test JSONPath transformation returning multiple matches."""
-    executor = TransformExecutor("transform-1")
+    executor = TransformExecutor("transform-1", "data-transform")
     
     inputs = {"input": {"users": [{"name": "Alice"}, {"name": "Bob"}, {"name": "Charlie"}]}}
     properties = {
@@ -427,7 +427,7 @@ async def test_transform_executor_jsonpath_multiple_matches():
 @pytest.mark.asyncio
 async def test_transform_executor_jsonpath_no_match():
     """Test JSONPath transformation with no matches."""
-    executor = TransformExecutor("transform-1")
+    executor = TransformExecutor("transform-1", "data-transform")
     
     inputs = {"input": {"users": []}}
     properties = {
@@ -443,7 +443,7 @@ async def test_transform_executor_jsonpath_no_match():
 @pytest.mark.asyncio
 async def test_transform_executor_error_returns_original():
     """Test that transformation errors return original input."""
-    executor = TransformExecutor("transform-1")
+    executor = TransformExecutor("transform-1", "data-transform")
     
     inputs = {"input": {"value": 42}}
     properties = {
@@ -460,7 +460,7 @@ async def test_transform_executor_error_returns_original():
 @pytest.mark.asyncio
 async def test_transform_executor_invalid_type():
     """Test that invalid transformation type returns original input."""
-    executor = TransformExecutor("transform-1")
+    executor = TransformExecutor("transform-1", "data-transform")
     
     inputs = {"input": {"value": 42}}
     properties = {
@@ -477,7 +477,7 @@ async def test_transform_executor_invalid_type():
 @pytest.mark.asyncio
 async def test_transform_executor_missing_required_property():
     """Test that missing required property raises error but returns original input."""
-    executor = TransformExecutor("transform-1")
+    executor = TransformExecutor("transform-1", "data-transform")
     
     inputs = {"input": {"value": 42}}
     properties = {

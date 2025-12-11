@@ -1,0 +1,29 @@
+{
+  "name": "Test Template Loader",
+  "description": "Test just the document template loader",
+  "teamId": { "$oid": "000000000000000000000000" },
+  "status": "active",
+  "version": 1,
+  "configuration": {
+    "streaming_enabled": false,
+    "content_filtering_enabled": false,
+    "memory_enabled": true,
+    "authentication_required": false
+  },
+  "nodes": [
+    {
+      "id": "template-loader-1",
+      "type": "default",
+      "position": { "x": 100, "y": 100 },
+      "data": {
+        "label": "Load Document Template",
+        "componentType": "document-template-loader",
+        "properties": {
+          "templatePath": "../doc_templates/reference_letters/uk/CFI-Reference-Letter-Template.docx",
+          "description": "Loads Word document template from filesystem"
+        }
+      }
+    }
+  ],
+  "edges": []
+}

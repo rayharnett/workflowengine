@@ -212,6 +212,10 @@ class TestWorkflowEngine:
         engine = WorkflowEngine(engine_config)
         engine.workflows[sample_workflow.id] = sample_workflow
         
+        # Setup session service for testing
+        from google.adk.sessions import InMemorySessionService
+        engine.session_service = InMemorySessionService()
+        
         # Mock event with final response
         mock_event = Mock()
         mock_event.partial = False
@@ -237,7 +241,7 @@ class TestWorkflowEngine:
             mock_processor = Mock()
             
             # Mock process_event_stream to yield the mock event
-            async def mock_process_stream(event_stream):
+            async def mock_process_stream(event_stream, error_aggregator):
                 async for event in event_stream:
                     yield event
             
@@ -268,6 +272,10 @@ class TestWorkflowEngine:
         engine = WorkflowEngine(engine_config)
         engine.workflows[sample_workflow.id] = sample_workflow
         
+        # Setup session service for testing
+        from google.adk.sessions import InMemorySessionService
+        engine.session_service = InMemorySessionService()
+        
         # Mock event with agent transfer
         mock_event = Mock()
         mock_event.partial = False
@@ -293,7 +301,7 @@ class TestWorkflowEngine:
             mock_processor = Mock()
             
             # Mock process_event_stream to yield the mock event
-            async def mock_process_stream(event_stream):
+            async def mock_process_stream(event_stream, error_aggregator):
                 async for event in event_stream:
                     yield event
             
@@ -313,6 +321,10 @@ class TestWorkflowEngine:
         """Test workflow execution with escalate signal."""
         engine = WorkflowEngine(engine_config)
         engine.workflows[sample_workflow.id] = sample_workflow
+        
+        # Setup session service for testing
+        from google.adk.sessions import InMemorySessionService
+        engine.session_service = InMemorySessionService()
         
         # Mock event with escalate signal
         mock_event = Mock()
@@ -339,7 +351,7 @@ class TestWorkflowEngine:
             mock_processor = Mock()
             
             # Mock process_event_stream to yield the mock event
-            async def mock_process_stream(event_stream):
+            async def mock_process_stream(event_stream, error_aggregator):
                 async for event in event_stream:
                     yield event
             

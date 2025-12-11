@@ -34,6 +34,8 @@ from .node_executors import (
     SimulationTriggerExecutor,
     PDFConvertExecutor,
     DataStoreExecutor,
+    DocumentTemplateLoaderExecutor,
+    DocumentCompletionExecutor,
 )
 
 
@@ -60,14 +62,19 @@ class AgentFactory:
         "integration-workday-fetch": WorkdayFetchExecutor,
         "trigger-manual": ManualTriggerExecutor,
         "trigger-simulation": SimulationTriggerExecutor,
-        "document-convert-pdf": PDFConvertExecutor,
+        "pdf-convert": PDFConvertExecutor,
+        "document-convert-pdf": PDFConvertExecutor,  # Alternative naming for PDF conversion
+        "integration-pdf-convert": PDFConvertExecutor,  # Integration-style naming
         "data-store": DataStoreExecutor,
+        "document-template-loader": DocumentTemplateLoaderExecutor,
+        "document-completion": DocumentCompletionExecutor,
     }
     
     def __init__(
         self,
         llm_config: LLMConfig,
-        callback_manager: Optional[CallbackManager] = None
+        callback_manager: Optional[CallbackManager] = None,
+        data_integrity_checker: Optional[Any] = None
     ):
         """
         Initialize the agent factory.
@@ -75,9 +82,11 @@ class AgentFactory:
         Args:
             llm_config: Configuration for the LLM provider
             callback_manager: Optional CallbackManager instance for registering callbacks
+            data_integrity_checker: Optional DataIntegrityChecker for node executors
         """
         self.llm_config = llm_config
         self.callback_manager = callback_manager
+        self.data_integrity_checker = data_integrity_checker
         self.logger = logging.getLogger(f"{__name__}.AgentFactory")
     
     async def create_agent(self, workflow: WorkflowDefinition):
@@ -176,11 +185,20 @@ class AgentFactory:
             callbacks["before_agent_callback"] = combined_before_agent
             callbacks["after_agent_callback"] = combined_after_agent
         
+        # Generate workflow instructions
+        system_instructions = self._create_workflow_instructions(
+            workflow,
+            execution_graph,
+            tools
+        )
+        self.logger.debug(f"Generated system instructions: {system_instructions}")
+
         # Build the agent
         agent = LlmAgent(
             name=self._sanitize_agent_name(workflow.name),
             model=llm,
             description=workflow.description,
+            instruction=system_instructions,
             tools=tools,
             **callbacks  # Unpack callback functions
         )
@@ -229,6 +247,10 @@ class AgentFactory:
             
             # Create executor instance
             executor = executor_class(node.id, node.component_type)
+            
+            # Set data integrity checker if available
+            if self.data_integrity_checker and hasattr(executor, 'set_data_integrity_checker'):
+                executor.set_data_integrity_checker(self.data_integrity_checker)
             
             # Create tool function that wraps the executor
             tool_function = self._create_tool_function(node, executor, execution_graph)
@@ -298,6 +320,10 @@ class AgentFactory:
                     tool_context.state
                 )
                 
+                # Debug logging
+                self.logger.info(f"Node {node.id} prepared inputs: {list(inputs.keys())}")
+                self.logger.info(f"Session state keys: {list(tool_context.state.keys()) if hasattr(tool_context.state, 'keys') else 'no keys method'}")
+                
                 # Execute the node
                 outputs = await executor.execute(
                     tool_context=tool_context,
@@ -311,6 +337,10 @@ class AgentFactory:
                     outputs,
                     tool_context.state
                 )
+                
+                # Debug logging
+                self.logger.info(f"Node {node.id} stored outputs: {list(outputs.keys())}")
+                self.logger.info(f"Session state keys after storage: {list(tool_context.state.keys()) if hasattr(tool_context.state, 'keys') else 'no keys method'}")
                 
                 return outputs
                 
@@ -438,7 +468,124 @@ class AgentFactory:
             Tool description string
         """
         label = node.label or node.id
-        return f"Execute workflow node: {label} (type: {node.component_type})"
+        component_descriptions = {
+            "trigger-simulation": "Trigger workflow execution for testing purposes",
+            "document-template-loader": "Load a Word document template from filesystem and prepare it for processing",
+            "document-completion": "Complete a document template using LLM by filling in placeholders with generated content",
+            "pdf-convert": "Convert a completed Word document to PDF format",
+            "llm-prompt": "Execute an LLM prompt with provided context",
+            "data-transform": "Transform and process data between workflow steps"
+        }
+        
+        specific_description = component_descriptions.get(node.component_type, f"Execute {node.component_type} operation")
+        return f"{specific_description} (Node: {label})"
+    
+    def _create_workflow_instructions(
+        self,
+        workflow: WorkflowDefinition,
+        execution_graph: ExecutionGraph,
+        tools: List
+    ) -> str:
+        """
+        Create comprehensive workflow orchestration instructions for the LLM agent.
+        
+        Args:
+            workflow: Workflow definition
+            execution_graph: Execution graph for dependencies
+            tools: List of available tools
+            
+        Returns:
+            System message with workflow orchestration instructions
+        """
+        # Handle single-node workflows (mini-workflows for individual nodes)
+        if len(workflow.nodes) == 1:
+            node = workflow.nodes[0]
+            tool_name = tools[0].func.__name__ if tools and hasattr(tools[0], 'func') else 'unknown'
+            
+            instructions = f"""You are executing the "{workflow.name}" workflow.
+
+You have one tool available: {tool_name}
+
+TASK: Execute the tool ONCE and provide a summary of the results.
+
+CRITICAL INSTRUCTIONS:
+1. Call the tool {tool_name} EXACTLY ONCE with appropriate parameters
+2. When the tool returns a result, summarize what was accomplished
+3. Your response should be a brief summary of the tool execution results
+4. Do NOT call the tool multiple times
+5. Do NOT repeat the same action
+
+Execute the tool once, then provide a summary of what was accomplished."""
+            
+            return instructions
+        
+        # Handle multi-node workflows (full workflow orchestration)
+        # Get workflow execution order
+        try:
+            from .flow_controller import FlowController
+            flow_controller = FlowController(workflow)
+            execution_order = flow_controller.get_execution_order()
+        except Exception:
+            # Fallback to node order
+            execution_order = [node.id for node in workflow.nodes]
+        
+        # Build tool mapping
+        tool_mapping = {}
+        for i, tool in enumerate(tools):
+            if hasattr(tool, 'func') and hasattr(tool.func, '__name__'):
+                tool_name = tool.func.__name__
+                # Find corresponding node
+                for node in workflow.nodes:
+                    expected_tool_name = self._get_tool_name(node)
+                    if tool_name == expected_tool_name:
+                        tool_mapping[node.id] = tool_name
+                        break
+        
+        # Create execution sequence description
+        sequence_description = []
+        for i, node_id in enumerate(execution_order):
+            node = next((n for n in workflow.nodes if n.id == node_id), None)
+            if node and node_id in tool_mapping:
+                tool_name = tool_mapping[node_id]
+                sequence_description.append(f"{i+1}. {tool_name}: {node.label or node_id}")
+        
+        # Build data flow description
+        data_flow_description = []
+        for edge in workflow.edges:
+            source_node = next((n for n in workflow.nodes if n.id == edge.source), None)
+            target_node = next((n for n in workflow.nodes if n.id == edge.target), None)
+            if source_node and target_node:
+                data_flow_description.append(
+                    f"- {source_node.label or edge.source} → {target_node.label or edge.target}"
+                )
+        
+        # Create a simple, direct instruction with explicit completion tracking
+        tool_list = []
+        for i, node_id in enumerate(execution_order):
+            tool_name = tool_mapping.get(node_id, 'unknown')
+            tool_list.append(f"{i+1}. {tool_name}")
+        
+        instructions = f"""You are executing the "{workflow.name}" workflow.
+
+WORKFLOW STEPS (execute in exact order):
+{chr(10).join(tool_list)}
+
+EXECUTION PROTOCOL:
+1. Execute step 1, then move to step 2
+2. Execute step 2, then move to step 3  
+3. Continue until all steps are complete
+4. After the FINAL step, provide a summary and STOP
+
+CRITICAL RULES:
+- Execute each tool EXACTLY ONCE
+- Do NOT repeat any tool calls
+- Do NOT call the same tool multiple times
+- Move to the next step immediately after each tool completes
+- After completing ALL {len(tool_list)} steps, provide a final summary
+
+BEGIN: Execute step 1 now."""
+
+        return instructions
     
     def _create_callbacks(
         self,

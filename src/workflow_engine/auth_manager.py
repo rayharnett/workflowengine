@@ -108,7 +108,7 @@ class AuthenticationManager:
             # Create AuthConfig with the specified parameters
             # The actual AuthConfig constructor may vary based on ADK version
             auth_config = AuthConfig(
-                credential_type=credential_type,
+                authScheme=credential_type,
                 scope=scope,
                 **kwargs
             )

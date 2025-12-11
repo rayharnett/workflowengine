@@ -45,6 +45,8 @@ from .error_handler import (
     setup_logging,
     log_workflow_completion,
 )
+from .data_integrity import DataIntegrityChecker
+# Lazy import to avoid circular dependencies - imported in methods where needed
 
 
 logger = logging.getLogger(__name__)
@@ -93,6 +95,7 @@ class WorkflowEngine:
         self.workflows: Dict[str, WorkflowDefinition] = {}
         self.agents: Dict[str, Any] = {}  # workflow_id -> LlmAgent
         self.runners: Dict[str, Any] = {}  # workflow_id -> Runner
+        self.state_managers: Dict[str, Any] = {}  # workflow_id -> WorkflowStateManager
         
         # ADK services
         self.session_service: Optional[Any] = None
@@ -300,7 +303,31 @@ class WorkflowEngine:
         """
         self.logger.info("Creating agents for workflows using WorkflowAgentFactory...")
         
+        # Create data integrity checker for each workflow
+        data_integrity_checkers = {}
+        for workflow_id, workflow in self.workflows.items():
+            data_integrity_checker = DataIntegrityChecker(workflow_id, workflow.name)
+            data_integrity_checkers[workflow_id] = data_integrity_checker
+        
+        # Create state manager for each workflow
+        # Requirement 1.2, 1.3, 1.4: Enhanced workflow state management
+        from .workflow_state_manager import WorkflowStateManager
+        for workflow_id, workflow in self.workflows.items():
+            state_manager = WorkflowStateManager(workflow_id, workflow.name)
+            
+            # Initialize nodes in the state manager with their dependencies
+            node_dependencies = self._analyze_workflow_dependencies(workflow)
+            for node_id, dependencies in node_dependencies.items():
+                state_manager.initialize_node(node_id, dependencies)
+            
+            self.state_managers[workflow_id] = state_manager
+            self.logger.info(
+                f"Created state manager for workflow '{workflow.name}' "
+                f"with {len(node_dependencies)} nodes"
+            )
+        
         # Create agent factory (for creating child agents)
+        # Note: We'll set the specific checker for each workflow during agent creation
         self.agent_factory = AgentFactory(self.config.llm_config)
         
         # Create workflow agent factory
@@ -309,9 +336,16 @@ class WorkflowEngine:
             agent_factory=self.agent_factory
         )
         
+        # Store data integrity checkers for later use
+        self.data_integrity_checkers = data_integrity_checkers
+        
         # Create agent for each workflow
         for workflow_id, workflow in self.workflows.items():
             try:
+                # Set the data integrity checker for this specific workflow
+                if workflow_id in data_integrity_checkers:
+                    self.agent_factory.data_integrity_checker = data_integrity_checkers[workflow_id]
+                
                 # Use WorkflowAgentFactory to create appropriate workflow agent
                 # This replaces the old AgentFactory.create_agent() approach
                 # and automatically selects SequentialAgent, ParallelAgent, or LoopAgent
@@ -347,6 +381,33 @@ class WorkflowEngine:
                 continue
         
         self.logger.info(f"Created {len(self.agents)} agent(s) using WorkflowAgentFactory")
+    
+    def _analyze_workflow_dependencies(self, workflow: WorkflowDefinition) -> Dict[str, set]:
+        """
+        Analyze workflow definition to determine node dependencies.
+        
+        Args:
+            workflow: Workflow definition to analyze
+            
+        Returns:
+            Dictionary mapping node_id to set of dependency node_ids
+        """
+        dependencies = {}
+        
+        # Initialize all nodes with empty dependencies
+        for node in workflow.nodes:
+            dependencies[node.id] = set()
+        
+        # Analyze edges to determine dependencies
+        for edge in workflow.edges:
+            source_id = edge.source
+            target_id = edge.target
+            
+            # Target node depends on source node
+            if target_id in dependencies:
+                dependencies[target_id].add(source_id)
+        
+        return dependencies
     
     async def _start_triggers(self) -> None:
         """
@@ -455,6 +516,34 @@ class WorkflowEngine:
         
         execution_start = datetime.now(timezone.utc)
         
+        # Import enhanced error handling components
+        from .error_handler import WorkflowErrorAggregator, WorkflowExecutionReporter, ErrorRecoveryStrategy
+        
+        # Create error aggregator and execution reporter for comprehensive tracking
+        error_aggregator = WorkflowErrorAggregator(
+            workflow_id=workflow_id,
+            workflow_name=workflow.name,
+            recovery_strategy=ErrorRecoveryStrategy()
+        )
+        
+        execution_reporter = WorkflowExecutionReporter(
+            workflow_id=workflow_id,
+            workflow_name=workflow.name
+        )
+        
+        # Get state manager for this workflow
+        # Requirement 1.2, 1.3, 1.4: Enhanced workflow state management
+        state_manager = self.state_managers.get(workflow_id)
+        if state_manager:
+            # Transition workflow to running state
+            from .workflow_state_manager import WorkflowExecutionState
+            state_manager._set_workflow_state(WorkflowExecutionState.RUNNING)
+            state_manager.add_execution_metadata("session_id", session_id)
+            state_manager.add_execution_metadata("user_id", user_id)
+            state_manager.add_execution_metadata("execution_start", execution_start.isoformat())
+            
+            self.logger.info(f"State manager tracking workflow execution for '{workflow.name}'")
+        
         try:
             # Create session in session service before execution
             # This ensures the session exists when the runner tries to use it
@@ -469,6 +558,13 @@ class WorkflowEngine:
             event_processor = EventProcessor(
                 workflow_id=workflow_id,
                 workflow_name=workflow.name
+            )
+            
+            # Record workflow execution start
+            execution_reporter.add_completed_step(
+                step_id="workflow_start",
+                step_type="workflow_initialization",
+                outputs={"session_id": session_id, "user_id": user_id}
             )
             
             # Execute the workflow using runner.run_async() to get event stream
@@ -502,60 +598,109 @@ class WorkflowEngine:
             agent_transfer_target = None
             should_escalate = False
             
-            if streaming_enabled and self.streaming_manager:
-                # Requirement 16.2: Use StreamingManager.stream_events() when streaming is enabled
-                # Requirement 5.3: Emit partial content to output stream
-                self.logger.info("Using StreamingManager for event processing")
-                
-                # Process events with streaming support
-                processed_stream = event_processor.process_event_stream(event_stream)
-                
-                # Use StreamingManager to handle streaming chunks
-                final_event = await self.streaming_manager.stream_events(
-                    processed_stream,
-                    on_chunk=on_chunk
-                )
-                
-                # Check final event for agent transfer and escalate signals
-                if final_event.actions:
-                    if final_event.actions.transfer_to_agent:
-                        agent_transfer_target = final_event.actions.transfer_to_agent
-                        self.logger.info(
-                            f"Agent transfer requested to: {agent_transfer_target}"
-                        )
+            try:
+                if streaming_enabled and self.streaming_manager:
+                    # Requirement 16.2: Use StreamingManager.stream_events() when streaming is enabled
+                    # Requirement 5.3: Emit partial content to output stream
+                    self.logger.info("Using StreamingManager for event processing")
                     
-                    if final_event.actions.escalate:
-                        should_escalate = True
-                        self.logger.info(
-                            "Escalate signal received - terminating loop"
-                        )
+                    execution_reporter.add_completed_step(
+                        step_id="streaming_setup",
+                        step_type="streaming_initialization"
+                    )
+                    
+                    # Process events with streaming support
+                    processed_stream = event_processor.process_event_stream(event_stream, error_aggregator)
+                    
+                    # Use StreamingManager to handle streaming chunks
+                    final_event = await self.streaming_manager.stream_events(
+                        processed_stream,
+                        on_chunk=on_chunk
+                    )
+                    
+                    execution_reporter.add_completed_step(
+                        step_id="streaming_processing",
+                        step_type="event_stream_processing",
+                        outputs={"streaming_enabled": True}
+                    )
+                    
+                    # Check final event for agent transfer and escalate signals
+                    if final_event.actions:
+                        if final_event.actions.transfer_to_agent:
+                            agent_transfer_target = final_event.actions.transfer_to_agent
+                            self.logger.info(
+                                f"Agent transfer requested to: {agent_transfer_target}"
+                            )
+                            execution_reporter.add_completed_step(
+                                step_id="agent_transfer_detected",
+                                step_type="agent_transfer",
+                                outputs={"target_agent": agent_transfer_target}
+                            )
+                        
+                        if final_event.actions.escalate:
+                            should_escalate = True
+                            self.logger.info(
+                                "Escalate signal received - terminating loop"
+                            )
+                            execution_reporter.add_completed_step(
+                                step_id="escalate_signal_detected",
+                                step_type="escalate_signal"
+                            )
+                
+                else:
+                    # Requirement 16.3: Buffer complete responses when streaming is disabled
+                    self.logger.info("Buffering complete response (streaming disabled)")
+                    
+                    execution_reporter.add_completed_step(
+                        step_id="buffered_processing_setup",
+                        step_type="buffered_initialization"
+                    )
+                    
+                    async for event in event_processor.process_event_stream(event_stream, error_aggregator):
+                        # Check for agent transfer signal
+                        # Requirement 2.4: Handle agent transfer signals from EventProcessor
+                        if event.actions and event.actions.transfer_to_agent:
+                            agent_transfer_target = event.actions.transfer_to_agent
+                            self.logger.info(
+                                f"Agent transfer requested to: {agent_transfer_target}"
+                            )
+                            execution_reporter.add_completed_step(
+                                step_id="agent_transfer_detected",
+                                step_type="agent_transfer",
+                                outputs={"target_agent": agent_transfer_target}
+                            )
+                        
+                        # Check for escalate signal
+                        # Requirement 2.5: Handle escalate signals from EventProcessor
+                        if event.actions and event.actions.escalate:
+                            should_escalate = True
+                            self.logger.info(
+                                "Escalate signal received - terminating loop"
+                            )
+                            execution_reporter.add_completed_step(
+                                step_id="escalate_signal_detected",
+                                step_type="escalate_signal"
+                            )
+                            # Break out of event processing loop
+                            break
+                        
+                        # Keep track of the final event
+                        if event.is_final_response():
+                            final_event = event
+                    
+                    execution_reporter.add_completed_step(
+                        step_id="buffered_processing",
+                        step_type="event_stream_processing",
+                        outputs={"streaming_enabled": False}
+                    )
             
-            else:
-                # Requirement 16.3: Buffer complete responses when streaming is disabled
-                self.logger.info("Buffering complete response (streaming disabled)")
-                
-                async for event in event_processor.process_event_stream(event_stream):
-                    # Check for agent transfer signal
-                    # Requirement 2.4: Handle agent transfer signals from EventProcessor
-                    if event.actions and event.actions.transfer_to_agent:
-                        agent_transfer_target = event.actions.transfer_to_agent
-                        self.logger.info(
-                            f"Agent transfer requested to: {agent_transfer_target}"
-                        )
-                    
-                    # Check for escalate signal
-                    # Requirement 2.5: Handle escalate signals from EventProcessor
-                    if event.actions and event.actions.escalate:
-                        should_escalate = True
-                        self.logger.info(
-                            "Escalate signal received - terminating loop"
-                        )
-                        # Break out of event processing loop
-                        break
-                    
-                    # Keep track of the final event
-                    if event.is_final_response():
-                        final_event = event
+            except Exception as event_processing_error:
+                execution_reporter.add_failed_step(
+                    step_id="event_processing",
+                    step_type="event_stream_processing",
+                    error=event_processing_error
+                )
+                raise
             
             # Handle agent transfer if requested
             if agent_transfer_target:
@@ -588,7 +733,56 @@ class WorkflowEngine:
             
             execution_duration = (datetime.now(timezone.utc) - execution_start).total_seconds()
             
-            # Log completion
+            # Record successful completion
+            execution_reporter.add_completed_step(
+                step_id="workflow_completion",
+                step_type="workflow_finalization",
+                outputs={
+                    "result": result,
+                    "agent_transfer": agent_transfer_target,
+                    "escalated": should_escalate
+                },
+                duration_ms=execution_duration * 1000
+            )
+            
+            # Set final status and generate comprehensive report
+            execution_reporter.set_final_status("success", final_output=result)
+            success_report = execution_reporter.generate_success_report()
+            
+            # Update state manager for successful completion
+            # Requirement 1.2, 1.3, 1.4: Enhanced workflow state management
+            if state_manager:
+                from .workflow_state_manager import WorkflowExecutionState
+                state_manager._set_workflow_state(WorkflowExecutionState.COMPLETED)
+                state_manager.add_execution_metadata("execution_end", datetime.now(timezone.utc).isoformat())
+                state_manager.add_execution_metadata("final_result", str(result))
+                
+                # Validate execution order and state consistency
+                order_valid, order_violations = state_manager.validate_execution_order()
+                state_consistent, consistency_issues = state_manager.check_state_consistency()
+                
+                if not order_valid:
+                    self.logger.warning(
+                        f"Execution order violations detected for workflow '{workflow.name}': "
+                        f"{order_violations}"
+                    )
+                
+                if not state_consistent:
+                    self.logger.warning(
+                        f"State consistency issues detected for workflow '{workflow.name}': "
+                        f"{consistency_issues}"
+                    )
+                
+                # Log execution summary
+                execution_summary = state_manager.get_execution_summary()
+                self.logger.info(
+                    f"Workflow state summary for '{workflow.name}': "
+                    f"Duration: {execution_summary.get('total_duration_seconds', 'N/A')}s, "
+                    f"Nodes: {execution_summary['node_count']}, "
+                    f"Transitions: {execution_summary['transition_count']}"
+                )
+            
+            # Log completion with enhanced reporting
             log_workflow_completion(
                 workflow_id=workflow_id,
                 workflow_name=workflow.name,
@@ -596,6 +790,9 @@ class WorkflowEngine:
                 duration_ms=execution_duration * 1000,  # Convert to milliseconds
                 node_count=len(workflow.nodes)
             )
+            
+            # Log comprehensive success report
+            execution_reporter.log_final_report()
             
             return {
                 "workflow_id": workflow_id,
@@ -605,15 +802,60 @@ class WorkflowEngine:
                 "duration": execution_duration,
                 "result": result,
                 "agent_transfer": agent_transfer_target,
-                "escalated": should_escalate
+                "escalated": should_escalate,
+                "execution_report": success_report,
+                "error_summary": error_aggregator.get_summary()
             }
             
         except Exception as e:
             execution_duration = (datetime.now(timezone.utc) - execution_start).total_seconds()
             
+            # Record the failure in the execution reporter
+            execution_reporter.add_failed_step(
+                step_id="workflow_execution",
+                step_type="workflow_execution",
+                error=e,
+                inputs={"initial_data": initial_data}
+            )
+            
+            # Set final status and generate failure report
+            execution_reporter.set_final_status("failed", error=e)
+            failure_report = execution_reporter.generate_failure_report()
+            
+            # Update state manager for failed execution
+            # Requirement 1.2, 1.3, 1.4: Enhanced workflow state management
+            if state_manager:
+                from .workflow_state_manager import WorkflowExecutionState
+                state_manager._set_workflow_state(WorkflowExecutionState.FAILED)
+                state_manager.add_execution_metadata("execution_end", datetime.now(timezone.utc).isoformat())
+                state_manager.add_execution_metadata("failure_reason", str(e))
+                
+                # Log execution summary even for failures
+                execution_summary = state_manager.get_execution_summary()
+                self.logger.error(
+                    f"Failed workflow state summary for '{workflow.name}': "
+                    f"Duration: {execution_summary.get('total_duration_seconds', 'N/A')}s, "
+                    f"Nodes: {execution_summary['node_count']}, "
+                    f"Transitions: {execution_summary['transition_count']}"
+                )
+            
+            # Add error to aggregator
+            recovery_action = error_aggregator.add_error(
+                error=e,
+                context={"workflow_name": workflow.name, "session_id": session_id}
+            )
+            
+            # Log comprehensive failure report
+            execution_reporter.log_final_report()
+            
             self.logger.error(
                 f"Workflow execution failed for '{workflow.name}' "
                 f"(ID: {workflow_id}): {e}",
+                extra={
+                    "execution_report": failure_report,
+                    "error_summary": error_aggregator.get_summary(),
+                    "recovery_action": recovery_action
+                },
                 exc_info=True
             )
             
@@ -621,7 +863,14 @@ class WorkflowEngine:
                 workflow_id=workflow_id,
                 node_id="",
                 message=f"Workflow execution failed: {e}",
-                cause=e
+                cause=e,
+                context={"workflow_name": workflow.name},
+                execution_context={
+                    "session_id": session_id,
+                    "initial_data": initial_data,
+                    "execution_duration": execution_duration
+                },
+                error_chain=error_aggregator.errors
             )
     
     async def reload_workflows(self) -> None:
@@ -648,6 +897,7 @@ class WorkflowEngine:
             self.workflows.clear()
             self.agents.clear()
             self.runners.clear()
+            self.state_managers.clear()  # Clear state managers
             
             # Reload workflows
             await self._connect_and_load_workflows()
@@ -700,6 +950,7 @@ class WorkflowEngine:
             self.workflows.clear()
             self.agents.clear()
             self.runners.clear()
+            self.state_managers.clear()  # Clear state managers
             
             self.logger.info("Workflow engine stopped successfully")
             
@@ -749,6 +1000,11 @@ class WorkflowEngine:
         if self.trigger_manager:
             trigger_status = self.trigger_manager.get_trigger_status()
         
+        # Get state manager summaries
+        state_summaries = {}
+        for workflow_id, state_manager in self.state_managers.items():
+            state_summaries[workflow_id] = state_manager.get_execution_summary()
+        
         return {
             "running": not self._shutdown_requested,
             "workflows": {
@@ -759,10 +1015,20 @@ class WorkflowEngine:
                     "edge_count": len(workflow.edges),
                     "has_agent": workflow_id in self.agents,
                     "has_runner": workflow_id in self.runners,
+                    "has_state_manager": workflow_id in self.state_managers,
+                    "state_summary": state_summaries.get(workflow_id, {})
                 }
                 for workflow_id, workflow in self.workflows.items()
             },
             "triggers": trigger_status,
+            "state_managers": {
+                workflow_id: {
+                    "workflow_state": state_manager.workflow_state.value,
+                    "node_count": len(state_manager.nodes),
+                    "transition_count": len(state_manager.state_transitions)
+                }
+                for workflow_id, state_manager in self.state_managers.items()
+            },
             "config": {
                 "mongo_uri": self.config.mongo_uri,
                 "mongo_database": self.config.mongo_database,

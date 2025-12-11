@@ -28,14 +28,15 @@ class TransformExecutor(BaseNodeExecutor):
     Validates: Requirements 8.1, 8.2, 8.3, 8.4, 8.5
     """
     
-    def __init__(self, node_id: str):
+    def __init__(self, node_id: str, component_type: str):
         """
         Initialize the transform executor.
         
         Args:
             node_id: Unique identifier for the node
+            component_type: Type of component
         """
-        super().__init__(node_id, "data-transform")
+        super().__init__(node_id, component_type)
         self._js_context = None
     
     async def execute(

@@ -45,7 +45,7 @@ def test_create_gemini_llm():
     
     # Patch the import at the point where it's used
     mock_models = MagicMock()
-    mock_models.GeminiLlm = mock_gemini_class
+    mock_models.Gemini = mock_gemini_class
     
     with patch.dict('sys.modules', {'google.adk.models': mock_models}):
         result = LLMFactory.create_llm(config)
@@ -55,7 +55,7 @@ def test_create_gemini_llm():
         model="gemini-1.5-pro",
         api_key="test-api-key",
         temperature=0.8,
-        max_tokens=2000
+        max_output_tokens=2000
     )
     assert result == mock_llm
 
@@ -64,7 +64,7 @@ def test_create_openai_llm():
     """Test creating an OpenAI LLM instance."""
     # Setup mock
     mock_llm = Mock()
-    mock_openai_class = Mock(return_value=mock_llm)
+    mock_litellm_class = Mock(return_value=mock_llm)
     
     config = LLMConfig(
         provider="openai",
@@ -75,15 +75,15 @@ def test_create_openai_llm():
     )
     
     # Patch the import at the point where it's used
-    mock_models = MagicMock()
-    mock_models.OpenAILlm = mock_openai_class
+    mock_lite_llm_module = MagicMock()
+    mock_lite_llm_module.LiteLlm = mock_litellm_class
     
-    with patch.dict('sys.modules', {'google.adk.models': mock_models}):
+    with patch.dict('sys.modules', {'google.adk.models.lite_llm': mock_lite_llm_module}):
         result = LLMFactory.create_llm(config)
     
     # Verify the LLM was created with correct parameters
-    mock_openai_class.assert_called_once_with(
-        model="gpt-4",
+    mock_litellm_class.assert_called_once_with(
+        model="openai/gpt-4",
         api_key="test-api-key",
         temperature=0.7,
         max_tokens=1000
@@ -112,7 +112,7 @@ def test_create_openai_compatible_llm():
     """Test creating an OpenAI-compatible LLM instance (e.g., LM Studio)."""
     # Setup mock
     mock_llm = Mock()
-    mock_openai_class = Mock(return_value=mock_llm)
+    mock_litellm_class = Mock(return_value=mock_llm)
     
     config = LLMConfig(
         provider="openai-compatible",
@@ -124,14 +124,14 @@ def test_create_openai_compatible_llm():
     )
     
     # Patch the import at the point where it's used
-    mock_models = MagicMock()
-    mock_models.OpenAILlm = mock_openai_class
+    mock_lite_llm_module = MagicMock()
+    mock_lite_llm_module.LiteLlm = mock_litellm_class
     
-    with patch.dict('sys.modules', {'google.adk.models': mock_models}):
+    with patch.dict('sys.modules', {'google.adk.models.lite_llm': mock_lite_llm_module}):
         result = LLMFactory.create_llm(config)
     
     # Verify the LLM was created with correct parameters
-    mock_openai_class.assert_called_once_with(
+    mock_litellm_class.assert_called_once_with(
         model="mistralai/ministral-3-3b",
         base_url="http://localhost:1234/v1",
         api_key="not-needed",  # Default value when no key provided
@@ -145,7 +145,7 @@ def test_create_openai_compatible_llm_with_api_key():
     """Test creating OpenAI-compatible LLM with API key."""
     # Setup mock
     mock_llm = Mock()
-    mock_openai_class = Mock(return_value=mock_llm)
+    mock_litellm_class = Mock(return_value=mock_llm)
     
     config = LLMConfig(
         provider="openai-compatible",
@@ -157,14 +157,14 @@ def test_create_openai_compatible_llm_with_api_key():
     )
     
     # Patch the import at the point where it's used
-    mock_models = MagicMock()
-    mock_models.OpenAILlm = mock_openai_class
+    mock_lite_llm_module = MagicMock()
+    mock_lite_llm_module.LiteLlm = mock_litellm_class
     
-    with patch.dict('sys.modules', {'google.adk.models': mock_models}):
+    with patch.dict('sys.modules', {'google.adk.models.lite_llm': mock_lite_llm_module}):
         result = LLMFactory.create_llm(config)
     
     # Verify the LLM was created with correct parameters
-    mock_openai_class.assert_called_once_with(
+    mock_litellm_class.assert_called_once_with(
         model="custom-model",
         base_url="http://custom-server:8080/v1",
         api_key="custom-key",

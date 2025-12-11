@@ -27,7 +27,7 @@ class LLMConfig:
     def from_env(cls) -> "LLMConfig":
         """Create LLMConfig from environment variables."""
         provider = os.getenv("LLM_PROVIDER", "openai-compatible")
-        model = os.getenv("LLM_MODEL", "mistralai/ministral-3-3b")
+        model = os.getenv("LLM_MODEL", "openai/gpt-oss-20b")
         base_url = os.getenv("LLM_BASE_URL", "http://localhost:1234/v1")
         api_key = os.getenv("LLM_API_KEY")
         temperature = float(os.getenv("LLM_TEMPERATURE", "0.7"))

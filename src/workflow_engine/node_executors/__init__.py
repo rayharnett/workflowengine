@@ -18,6 +18,9 @@ except ImportError:
     ToolContext = Any
     TOOLCONTEXT_AVAILABLE = False
 
+# Import data integrity checker
+from ..data_integrity import DataIntegrityChecker
+
 # Set up logger for node executors
 logger = logging.getLogger(__name__)
 
@@ -44,6 +47,9 @@ class BaseNodeExecutor(ABC):
         self.node_id = node_id
         self.component_type = component_type
         self.logger = logging.getLogger(f"{__name__}.{self.__class__.__name__}")
+        
+        # Data integrity checker (will be set by workflow engine)
+        self.data_integrity_checker: Optional[DataIntegrityChecker] = None
     
     @abstractmethod
     async def execute(
@@ -479,6 +485,158 @@ class BaseNodeExecutor(ABC):
                 "query": query,
                 "error": str(error)
             }
+    
+    def set_data_integrity_checker(self, checker: Optional[DataIntegrityChecker]) -> None:
+        """
+        Set the data integrity checker for this node executor.
+        
+        Args:
+            checker: DataIntegrityChecker instance or None to disable
+        """
+        self.data_integrity_checker = checker
+        if checker:
+            self.logger.debug(f"Data integrity checking enabled for node {self.node_id}")
+        else:
+            self.logger.debug(f"Data integrity checking disabled for node {self.node_id}")
+    
+    def _verify_input_integrity(
+        self,
+        inputs: Dict[str, Any],
+        properties: Dict[str, Any],
+        tool_context: Optional[ToolContext] = None
+    ) -> None:
+        """
+        Verify the integrity of input data before node execution.
+        
+        This method creates an input checkpoint and validates data integrity
+        to detect corruption or invalid data before processing begins.
+        
+        Args:
+            inputs: Input data from upstream nodes
+            properties: Node configuration properties
+            tool_context: Optional ToolContext for additional metadata
+        """
+        if not self.data_integrity_checker:
+            return
+        
+        try:
+            # Create additional metadata from tool context
+            additional_metadata = {}
+            if tool_context:
+                if hasattr(tool_context, 'invocation_id'):
+                    additional_metadata['invocation_id'] = tool_context.invocation_id
+                if hasattr(tool_context, 'session_id'):
+                    additional_metadata['session_id'] = tool_context.session_id
+            
+            # Create input checkpoint
+            checkpoint = self.data_integrity_checker.create_input_checkpoint(
+                node_id=self.node_id,
+                inputs=inputs,
+                properties=properties,
+                additional_metadata=additional_metadata
+            )
+            
+            # Check for any integrity violations
+            invalid_inputs = [
+                key for key, valid in checkpoint.validation_results.items()
+                if not valid
+            ]
+            
+            if invalid_inputs:
+                self.logger.warning(
+                    f"Input integrity violations detected for node {self.node_id}: "
+                    f"{invalid_inputs}"
+                )
+            
+        except Exception as error:
+            self.logger.error(
+                f"Error during input integrity verification for node {self.node_id}: {error}",
+                exc_info=True
+            )
+    
+    def _verify_output_integrity(
+        self,
+        outputs: Dict[str, Any],
+        execution_metadata: Optional[Dict[str, Any]] = None
+    ) -> None:
+        """
+        Verify the integrity of output data after node execution.
+        
+        This method creates an output checkpoint and validates data integrity
+        to ensure the node produced valid, uncorrupted output data.
+        
+        Args:
+            outputs: Output data produced by the node
+            execution_metadata: Optional execution context metadata
+        """
+        if not self.data_integrity_checker:
+            return
+        
+        try:
+            # Create output checkpoint
+            checkpoint = self.data_integrity_checker.create_output_checkpoint(
+                node_id=self.node_id,
+                outputs=outputs,
+                execution_metadata=execution_metadata
+            )
+            
+            # Check for any integrity violations
+            invalid_outputs = [
+                key for key, valid in checkpoint.validation_results.items()
+                if not valid
+            ]
+            
+            if invalid_outputs:
+                self.logger.warning(
+                    f"Output integrity violations detected for node {self.node_id}: "
+                    f"{invalid_outputs}"
+                )
+            
+        except Exception as error:
+            self.logger.error(
+                f"Error during output integrity verification for node {self.node_id}: {error}",
+                exc_info=True
+            )
+    
+    def _verify_data_transition(
+        self,
+        source_node_id: str,
+        data_key: str,
+        source_data: Any,
+        received_data: Any
+    ) -> bool:
+        """
+        Verify data integrity during transition from another node.
+        
+        This method compares data received from an upstream node with
+        the expected data to detect corruption during data flow.
+        
+        Args:
+            source_node_id: ID of the upstream node that produced the data
+            data_key: Key identifying the data being transferred
+            source_data: Original data from the source node
+            received_data: Data received by this node
+            
+        Returns:
+            True if data integrity is maintained, False otherwise
+        """
+        if not self.data_integrity_checker:
+            return True  # Assume integrity if checking is disabled
+        
+        try:
+            return self.data_integrity_checker.verify_data_transition(
+                source_node_id=source_node_id,
+                target_node_id=self.node_id,
+                data_key=data_key,
+                source_data=source_data,
+                target_data=received_data
+            )
+        except Exception as error:
+            self.logger.error(
+                f"Error during data transition verification for node {self.node_id}: {error}",
+                exc_info=True
+            )
+            return False
 
 
 class NodeExecutionError(Exception):
@@ -609,6 +767,8 @@ from .pdf_convert_executor import PDFConvertExecutor
 from .data_store_executor import DataStoreExecutor
 from .manual_trigger_executor import ManualTriggerExecutor
 from .simulation_trigger_executor import SimulationTriggerExecutor
+from .document_template_loader_executor import DocumentTemplateLoaderExecutor
+from .document_completion_executor import DocumentCompletionExecutor
 
 # Export public API
 __all__ = [
@@ -627,4 +787,6 @@ __all__ = [
     "DataStoreExecutor",
     "ManualTriggerExecutor",
     "SimulationTriggerExecutor",
+    "DocumentTemplateLoaderExecutor",
+    "DocumentCompletionExecutor",
 ]

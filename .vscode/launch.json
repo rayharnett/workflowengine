@@ -6,7 +6,7 @@
             "type": "debugpy",
             "request": "launch",
             "module": "workflow_engine",
-            "cwd": "${workspaceFolder}",
+            "cwd": "${workspaceFolder}/src",
             "envFile": "${workspaceFolder}/.env",
             "console": "integratedTerminal",
             "justMyCode": false,
@@ -21,7 +21,7 @@
                 "--log-level",
                 "DEBUG"
             ],
-            "cwd": "${workspaceFolder}",
+            "cwd": "${workspaceFolder}/src",
             "envFile": "${workspaceFolder}/.env",
             "console": "integratedTerminal",
             "justMyCode": false,

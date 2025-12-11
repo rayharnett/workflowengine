@@ -24,14 +24,15 @@ class ConditionExecutor(BaseNodeExecutor):
     Validates: Requirements 7.1, 7.2, 7.3, 7.4, 7.5
     """
     
-    def __init__(self, node_id: str):
+    def __init__(self, node_id: str, component_type: str):
         """
         Initialize the condition executor.
         
         Args:
             node_id: Unique identifier for the node
+            component_type: Type of component
         """
-        super().__init__(node_id, "control-condition")
+        super().__init__(node_id, component_type)
     
     async def execute(
         self,

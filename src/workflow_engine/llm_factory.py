@@ -87,9 +87,14 @@ class LLMFactory:
         
         logger.info(f"Creating OpenAI LLM with model: {config.model}")
         
-        # Create OpenAI LLM using LiteLlm with openai/ prefix
+        # Create OpenAI LLM using LiteLlm
+        # Don't add openai/ prefix if it's already present
+        model_name = config.model
+        if not model_name.startswith("openai/"):
+            model_name = f"openai/{model_name}"
+        
         llm = LiteLlm(
-            model=f"openai/{config.model}",
+            model=model_name,
             api_key=config.api_key,
             temperature=config.temperature,
             max_tokens=config.max_tokens
@@ -129,9 +134,14 @@ class LLMFactory:
         os.environ["OPENAI_API_BASE"] = config.base_url
         os.environ["OPENAI_API_KEY"] = config.api_key or "anything"
         
-        # Create OpenAI-compatible LLM using LiteLlm with openai/ prefix
+        # Create OpenAI-compatible LLM using LiteLlm
+        # Don't add openai/ prefix if it's already present
+        model_name = config.model
+        if not model_name.startswith("openai/"):
+            model_name = f"openai/{model_name}"
+        
         llm = LiteLlm(
-            model=f"openai/{config.model}",
+            model=model_name,
             api_base=config.base_url,
             api_key=config.api_key or "anything",  # Some local servers don't require a key
             temperature=config.temperature,

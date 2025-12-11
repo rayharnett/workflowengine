@@ -382,7 +382,7 @@ async def test_create_workflow_agent_loop(llm_config, agent_factory, loop_workfl
 
 @pytest.mark.asyncio
 async def test_create_node_agent(llm_config, agent_factory):
-    """Test creating agent for a single node."""
+    """Test creating NodeAgent for a single node."""
     node = NodeDefinition(
         id="test-node",
         type="default",
@@ -406,16 +406,23 @@ async def test_create_node_agent(llm_config, agent_factory):
     with patch('src.workflow_engine.workflow_agent_factory.ADK_AVAILABLE', True):
         factory = WorkflowAgentFactory(llm_config, agent_factory)
         
-        # Mock agent creation
-        mock_agent = Mock()
+        # Create a mock NodeAgent
+        mock_node_agent = Mock()
         
-        with patch.object(agent_factory, 'create_agent', new_callable=AsyncMock) as mock_create:
-            mock_create.return_value = mock_agent
-            
+        # Patch where NodeAgent is imported - in the node_agent module
+        with patch('src.workflow_engine.node_agent.NodeAgent', return_value=mock_node_agent) as mock_node_agent_class:
             agent = await factory._create_node_agent(node, workflow)
             
-            assert agent == mock_agent
-            mock_create.assert_called_once()
+            # Verify NodeAgent was created (not LlmAgent)
+            assert agent == mock_node_agent
+            mock_node_agent_class.assert_called_once()
+            
+            # Verify correct parameters were passed
+            call_kwargs = mock_node_agent_class.call_args[1]
+            assert 'test_node_agent' in call_kwargs['name']
+            assert call_kwargs['node_id'] == 'test-node'
+            assert call_kwargs['node_type'] == 'data-transform'
+            assert call_kwargs['output_key'] == 'test_node_output'
 
 
 @pytest.mark.asyncio

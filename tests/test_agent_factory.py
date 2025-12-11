@@ -128,9 +128,10 @@ async def test_create_agent_basic(llm_config, simple_workflow):
     mock_agent_class.assert_called_once()
     call_kwargs = mock_agent_class.call_args[1]
     
-    assert call_kwargs['name'] == "Test Workflow"
+    assert call_kwargs['name'] == "Test_Workflow"
     assert call_kwargs['model'] == mock_llm
     assert call_kwargs['description'] == "A test workflow for unit testing"
+    assert 'system_message' in call_kwargs
     assert 'tools' in call_kwargs
     assert 'before_agent_callback' in call_kwargs
     assert 'after_agent_callback' in call_kwargs
@@ -269,7 +270,7 @@ def test_get_tool_description(llm_config):
     
     description = factory._get_tool_description(node)
     assert "Transform Data" in description
-    assert "data-transform" in description
+    assert "Transform and process data" in description
 
 
 def test_prepare_node_inputs_single_source(llm_config):
@@ -384,7 +385,7 @@ async def test_before_agent_callback_initializes_state(llm_config, simple_workfl
     mock_context.state = {}
     mock_context.invocation_id = "test-invocation-123"
     
-    result = await before_callback(mock_context, None)
+    result = await before_callback(callback_context=mock_context, agent_input=None)
     
     # Should return None to allow agent to proceed
     assert result is None
@@ -415,7 +416,7 @@ async def test_after_agent_callback_logs_completion(llm_config, simple_workflow)
     
     mock_output = {"result": "success"}
     
-    result = await after_callback(mock_context, mock_output)
+    result = await after_callback(callback_context=mock_context, agent_output=mock_output)
     
     # Should return None to use agent's output as-is
     assert result is None
@@ -624,7 +625,7 @@ async def test_combined_agent_callbacks_execution(llm_config, simple_workflow):
     async def combined_before_agent(callback_context, agent_input):
         """Combined before_agent callback."""
         if original_before:
-            result = await original_before(callback_context, agent_input)
+            result = await original_before(callback_context=callback_context, agent_input=agent_input)
             if result is not None:
                 agent_input = result
         
@@ -644,7 +645,7 @@ async def test_combined_agent_callbacks_execution(llm_config, simple_workflow):
             agent_output = result
         
         if original_after:
-            result = await original_after(callback_context, agent_output)
+            result = await original_after(callback_context=callback_context, agent_output=agent_output)
             if result is not None:
                 agent_output = result
         

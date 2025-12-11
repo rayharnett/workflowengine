@@ -216,8 +216,6 @@ class DocumentCompletionExecutor(BaseNodeExecutor):
             Text representation with identified placeholders and structure
         """
         filename = template_metadata.get("filename", "unknown.docx")
-        size = template_metadata.get("size", len(document_content))
-        
         extracted_text = ""
         is_real_content = False
         
@@ -263,110 +261,13 @@ Maintain the exact formatting and structure as implied by the text.
 """
         
         # Fallback to analysis if extraction failed
-        # Analyze document structure and identify common placeholder patterns
-        placeholder_patterns = self._identify_placeholder_patterns(document_content)
-        document_sections = self._analyze_document_sections(filename)
-        
-        return f"""
-Word Document Template Analysis: {filename}
-Size: {size} bytes
-Format: {template_metadata.get("format", "docx")}
-
-DOCUMENT STRUCTURE ANALYSIS:
-{document_sections}
-
-IDENTIFIED PLACEHOLDER PATTERNS:
-{placeholder_patterns}
-
-FORMATTING PRESERVATION REQUIREMENTS:
-- Maintain original document layout and spacing
-- Preserve font styles, sizes, and formatting
-- Keep paragraph structure and indentation
-- Maintain any tables, headers, or footers
-- Preserve document margins and page setup
-
-This template requires completion with realistic fictional employee data
-while maintaining all original formatting and document structure.
-"""
+        raise NodeExecutionError("Document analysis failed")
     
-    def _identify_placeholder_patterns(self, document_content: bytes) -> str:
-        """
-        Identify common placeholder patterns in the document.
-        
-        This method analyzes the document to find patterns that typically
-        indicate placeholders that need to be filled with data.
-        
-        Args:
-            document_content: Raw document bytes
-            
-        Returns:
-            String describing identified placeholder patterns
-        """
-        # In a full implementation, this would parse the actual document
-        # and identify real placeholders. For now, return common patterns.
-        return """
-Common placeholder patterns detected:
-- [EMPLOYEE_NAME] - Employee full name
-- [POSITION] - Job title/position
-- [DEPARTMENT] - Department name
-- [START_DATE] - Employment start date
-- [END_DATE] - Employment end date (if applicable)
-- [SUPERVISOR_NAME] - Direct supervisor name
-- [SUPERVISOR_TITLE] - Supervisor's job title
-- [PERFORMANCE_RATING] - Overall performance rating
-- [ACHIEVEMENTS] - List of key achievements
-- [AREAS_FOR_IMPROVEMENT] - Development areas
-- [DATE] - Current date for letter completion
-"""
-    
-    def _analyze_document_sections(self, filename: str) -> str:
-        """
-        Analyze document sections based on filename and common patterns.
-        
-        Args:
-            filename: Name of the template file
-            
-        Returns:
-            String describing document sections and their purposes
-        """
-        # Analyze based on filename patterns
-        if "reference" in filename.lower() or "letter" in filename.lower():
-            return """
-REFERENCE LETTER STRUCTURE:
-1. Header Section - Company letterhead and contact information
-2. Date Line - Letter date
-3. Recipient Information - To whom it may concern or specific recipient
-4. Opening Paragraph - Introduction and relationship to employee
-5. Body Paragraphs - Performance details, achievements, and qualities
-6. Closing Paragraph - Recommendation and contact information
-7. Signature Block - Supervisor signature and title
-"""
-        elif "evaluation" in filename.lower() or "review" in filename.lower():
-            return """
-PERFORMANCE EVALUATION STRUCTURE:
-1. Employee Information Section - Name, position, department
-2. Review Period - Start and end dates for evaluation period
-3. Performance Ratings - Numerical or categorical ratings
-4. Achievements Section - Key accomplishments and successes
-5. Development Areas - Areas for improvement and growth
-6. Goals Section - Future objectives and targets
-7. Supervisor Comments - Detailed feedback and observations
-8. Signature Section - Employee and supervisor signatures
-"""
-        else:
-            return """
-GENERAL DOCUMENT STRUCTURE:
-1. Header Section - Document title and basic information
-2. Employee Details - Personal and professional information
-3. Content Sections - Main body with placeholders for data
-4. Footer Section - Signatures, dates, and contact information
-"""
     
     def _construct_llm_prompt(
         self,
         prompt_template: str,
-        document_text: str,
-        template_metadata: Dict[str, Any]
+        document_text: str
     ) -> str:
         """
         Construct the LLM prompt by replacing template variables.
@@ -374,7 +275,6 @@ GENERAL DOCUMENT STRUCTURE:
         Args:
             prompt_template: Template string with placeholders
             document_text: Extracted document text
-            template_metadata: Document metadata
             
         Returns:
             Constructed prompt string
@@ -445,36 +345,6 @@ GENERAL DOCUMENT STRUCTURE:
             )
             # Return fallback data instead of throwing
             return self._get_fallback_employee_data()
-    
-    def _get_fallback_employee_data(self) -> Dict[str, Any]:
-        """Return fallback hardcoded employee data when LLM is unavailable."""
-        return {
-            "name": "Sarah Johnson",
-            "position": "Senior Software Engineer",
-            "department": "Engineering",
-            "start_date": "2021-03-15",
-            "end_date": None,
-            "performance": {
-                "rating": "Exceeds Expectations",
-                "achievements": [
-                    "Led the development of the new customer portal",
-                    "Mentored 3 junior developers",
-                    "Improved system performance by 40%",
-                    "Completed AWS certification"
-                ],
-                "areas_for_improvement": [
-                    "Public speaking and presentation skills",
-                    "Cross-functional collaboration"
-                ]
-            },
-            "supervisor": {
-                "name": "Michael Chen",
-                "title": "Engineering Manager"
-            },
-            "employment_type": "Full-time",
-            "salary_range": "$95,000 - $110,000",
-            "location": "San Francisco, CA"
-        }
     
     def _parse_llm_response(self, llm_response: str) -> Dict[str, Any]:
         """
@@ -699,145 +569,6 @@ GENERAL DOCUMENT STRUCTURE:
         # Final fallback
         return str(response).strip() if response else ""
     
-    def _clean_llm_reasoning(self, text: str) -> str:
-        """
-        Clean LLM response text to remove reasoning artifacts and extract only the letter content.
-        
-        This method identifies and removes common reasoning patterns that LLMs include
-        in their responses, keeping only the actual letter content.
-        
-        Args:
-            text: Raw LLM response text
-            
-        Returns:
-            Cleaned text with only the letter content
-        """
-        if not text:
-            return ""
-        
-        # Split into lines for processing
-        lines = text.split('\n')
-        cleaned_lines = []
-        
-        # Patterns that indicate reasoning text (case insensitive)
-        reasoning_patterns = [
-            'the user wants',
-            'we need to',
-            'let me',
-            'i need to',
-            'we must include',
-            'we have to',
-            'let\'s produce',
-            'we\'ll produce',
-            'ensure no extra text',
-            'we are outputting',
-            'but we are outputting',
-            'they want only',
-            'so we have to',
-            'also maintain',
-            'we need placeholders',
-            'let\'s craft',
-            'we need realistic',
-            'use realistic fictional',
-            'output only the letter',
-            'nothing else',
-            'no explanations',
-            'no thinking',
-            'no commentary',
-            '1. sender info',
-            '2. date:',
-            '3. recipient',
-            '4. professional salutation',
-            '5. introduction paragraph',
-            '6. body paragraph',
-            '7. conclusion',
-            '8. professional closing',
-            'return only the letter text',
-            'should not include numbering',
-            'sender:',
-            'date:',
-            'recipient:',
-            'salutation:',
-            'intro paragraph:',
-            'body:',
-            'conclusion:',
-            'closing:',
-            'also include signature line',
-            'let\'s output that',
-            'we need to ensure'
-        ]
-        
-        # Look for the start of the actual letter content
-        letter_started = False
-        for i, line in enumerate(lines):
-            line_lower = line.lower().strip()
-            
-            # Skip empty lines at the beginning
-            if not letter_started and not line.strip():
-                continue
-            
-            # Check if this line contains reasoning patterns
-            is_reasoning = False
-            for pattern in reasoning_patterns:
-                if pattern in line_lower:
-                    is_reasoning = True
-                    break
-            
-            # Skip lines that look like numbered instructions
-            if line.strip().startswith(('1.', '2.', '3.', '4.', '5.', '6.', '7.', '8.')):
-                is_reasoning = True
-            
-            # Skip lines that are clearly instructional
-            if any(word in line_lower for word in ['mention achievements:', 'e.g.,', 'strongly recommend for']):
-                is_reasoning = True
-            
-            # Skip reasoning lines
-            if is_reasoning:
-                continue
-            
-            # Look for the start of the actual letter (sender info or date)
-            if not letter_started:
-                # Check if this looks like the start of a letter (name, title, or company)
-                if (line.strip() and 
-                    (# Looks like a person's name (starts with capital letter, contains letters)
-                     (line[0].isupper() and any(c.isalpha() for c in line) and 
-                      not line_lower.startswith(('the ', 'we ', 'let ', 'i ', 'you ', 'but ', 'so ', 'also ', 'return ', 'should ')) and
-                      # Not a reasoning instruction
-                      ':' not in line_lower[:20]))):  # Avoid lines like "Sender: Dr. Emily"
-                    letter_started = True
-                    cleaned_lines.append(line)
-            else:
-                # We're in the letter content, keep the line
-                cleaned_lines.append(line)
-        
-        # Join the cleaned lines
-        cleaned_text = '\n'.join(cleaned_lines)
-        
-        # Additional cleanup: remove any remaining reasoning artifacts
-        # Remove text blocks that contain reasoning patterns
-        reasoning_blocks = [
-            'that is good',
-            'ensure no extra text',
-            'we\'ll output only',
-            'output only letter text',
-            'let\'s output that',
-            'we need to ensure there is a signature',
-            'since we can\'t produce actual signature',
-            'also the letter should be only text',
-            'no commentary outside'
-        ]
-        
-        for pattern in reasoning_blocks:
-            # Find and remove text after these patterns
-            pattern_pos = cleaned_text.lower().find(pattern)
-            if pattern_pos != -1:
-                cleaned_text = cleaned_text[:pattern_pos].strip()
-        
-        # Remove any remaining markdown code blocks or formatting
-        cleaned_text = cleaned_text.replace('```', '')
-        
-        return cleaned_text
-    
     def _complete_document_structure(
         self,
         original_content: bytes,
@@ -897,25 +628,6 @@ GENERAL DOCUMENT STRUCTURE:
             # Return original content if completion fails to ensure workflow continues
             self.logger.warning("Returning original document due to completion failure")
             return original_content
-    
-    def _create_placeholder_mapping(self, employee_data: Dict[str, Any]) -> Dict[str, str]:
-        """
-        Create a mapping from placeholder patterns to actual employee data.
-        
-        This method is now simplified - the LLM generates the complete document
-        content directly, so we just need to return the LLM output.
-        
-        Args:
-            employee_data: Generated employee data dictionary
-            
-        Returns:
-            Dictionary mapping placeholder patterns to replacement values
-        """
-        # The LLM generates the complete document content directly
-        # No complex placeholder mapping needed
-        return {
-            "llm_content": employee_data.get("llm_generated_content", "")
-        }
     
     def _apply_placeholder_replacements(
         self,
@@ -999,44 +711,6 @@ GENERAL DOCUMENT STRUCTURE:
                 exc_info=True
             )
             return document_content
-    
-    def _validate_document_integrity(
-        self, 
-        completed_content: bytes, 
-        original_content: bytes
-    ) -> None:
-        """
-        Validate that document structure and integrity are maintained.
-        
-        This method performs basic validation to ensure the completed
-        document maintains its structural integrity and is still a valid
-        Word document.
-        
-        Args:
-            completed_content: Completed document bytes
-            original_content: Original document bytes
-            
-        Raises:
-            ValueError: If document integrity is compromised
-        """
-        # Basic size validation
-        if len(completed_content) == 0:
-            raise ValueError("Completed document is empty")
-        
-        # Ensure document is still a valid ZIP file (Word documents are ZIP archives)
-        if not completed_content.startswith(b'PK'):
-            raise ValueError("Completed document is not a valid ZIP/DOCX file")
-        
-        # Size should be reasonable (not drastically different from original)
-        size_ratio = len(completed_content) / len(original_content)
-        if size_ratio < 0.5 or size_ratio > 2.0:
-            self.logger.warning(
-                f"Document size changed significantly: "
-                f"original={len(original_content)}, completed={len(completed_content)} "
-                f"(ratio: {size_ratio:.2f})"
-            )
-        
-        self.logger.debug("Document integrity validation passed")
     
     async def _store_in_session_memory(
         self,
@@ -1568,68 +1242,3 @@ GENERAL DOCUMENT STRUCTURE:
         
         except Exception as error:
             self.logger.debug(f"Failed to clean up registry entry: {error}")
-    
-    @classmethod
-    async def cleanup_all_session_documents(
-        cls, 
-        session_context: Any, 
-        node_id: Optional[str] = None
-    ) -> int:
-        """
-        Clean up all documents stored by DocumentCompletionExecutor in a session.
-        
-        This is a utility method for comprehensive session cleanup.
-        
-        Args:
-            session_context: Session context for cleanup
-            node_id: Optional node ID to filter cleanup (if None, cleans all)
-            
-        Returns:
-            Number of documents cleaned up
-        """
-        cleanup_count = 0
-        
-        try:
-            if not hasattr(session_context, 'state') or session_context.state is None:
-                return cleanup_count
-            
-            cleanup_registry_key = "_cleanup_registry"
-            if cleanup_registry_key not in session_context.state:
-                return cleanup_count
-            
-            registry = session_context.state[cleanup_registry_key]
-            if not isinstance(registry, list):
-                return cleanup_count
-            
-            # Find all document storage entries
-            entries_to_cleanup = []
-            for entry in registry:
-                if not isinstance(entry, dict):
-                    continue
-                
-                if entry.get("cleanup_type") != "document_storage":
-                    continue
-                
-                if node_id and entry.get("node_id") != node_id:
-                    continue
-                
-                entries_to_cleanup.append(entry)
-            
-            # Perform cleanup for each entry
-            for entry in entries_to_cleanup:
-                memory_key = entry.get("memory_key")
-                if memory_key:
-                    try:
-                        # Create temporary executor instance for cleanup
-                        temp_executor = cls("cleanup", "document-completion")
-                        await temp_executor._perform_session_cleanup(session_context, memory_key)
-                        cleanup_count += 1
-                    except Exception as error:
-                        logger.error(f"Failed to cleanup document {memory_key}: {error}")
-            
-            logger.info(f"Cleaned up {cleanup_count} session documents")
-            return cleanup_count
-            
-        except Exception as error:
-            logger.error(f"Session document cleanup failed: {error}", exc_info=True)
-            return cleanup_count

@@ -769,6 +769,7 @@ from .manual_trigger_executor import ManualTriggerExecutor
 from .simulation_trigger_executor import SimulationTriggerExecutor
 from .document_template_loader_executor import DocumentTemplateLoaderExecutor
 from .document_completion_executor import DocumentCompletionExecutor
+from .ocr_executor import OCRExecutor
 
 # Export public API
 __all__ = [
@@ -789,4 +790,5 @@ __all__ = [
     "SimulationTriggerExecutor",
     "DocumentTemplateLoaderExecutor",
     "DocumentCompletionExecutor",
+    "OCRExecutor",
 ]

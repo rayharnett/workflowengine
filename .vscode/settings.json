@@ -1,5 +1,5 @@
 {
-    "python.defaultInterpreterPath": "${workspaceFolder}/.venv/Scripts/python.exe",
+    "python.defaultInterpreterPath": "C:\\Users\\kod\\AppData\\Local\\mise\\installs\\python\\3.14.2\\python.exe",
     "python.envFile": "${workspaceFolder}/.env",
     "python.testing.pytestEnabled": true,
     "python.testing.pytestArgs": [
@@ -12,5 +12,8 @@
         "**/__pycache__": true,
         "**/*.pyc": true,
         ".pytest_cache": true
+    },
+    "debug.javascript.defaultRuntimeExecutable": {
+        "pwa-node": "c:\\users\\kod\\appdata\\local\\mise\\shims\\node"
     }
 }

@@ -1,5 +1,3 @@
-version: '3.8'
-
 services:
   # MongoDB for storing workflow definitions
   mongodb:
@@ -88,5 +86,7 @@ volumes:
     driver: local
 
 networks:
-  workflow-network:
-    driver: bridge
+  workflow-network: 
+    name: workflow-network # Use a custom name
+    driver_opts:    # pass options to driver for network creation
+      com.docker.network.bridge.host_binding_ipv4: 127.0.0.1
